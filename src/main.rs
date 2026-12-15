@@ -124,7 +124,17 @@ fn fit_cell(value: &str, max_width: usize) -> String {
 
 fn human_increment(value: &str) -> String {
     let value = value.strip_prefix("PT").or_else(|| value.strip_prefix("P")).unwrap_or(value);
-    value.replace('H', "h ").replace('M', "min ").replace('S', "s ").replace('D', "d ").trim().to_owned()
+    let mut result = String::new();
+    for character in value.chars() {
+        match character {
+            'H' => result.push_str(" h "),
+            'M' => result.push_str(" min "),
+            'S' => result.push_str(" s "),
+            'D' => result.push_str(" d "),
+            _ => result.push(character),
+        }
+    }
+    result.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn compact_time_range(value: &str) -> String {
