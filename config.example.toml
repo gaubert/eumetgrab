@@ -1,12 +1,19 @@
 # EUMETView public WMS endpoint.
 [wms]
 get_capabilities_url = "https://view.eumetsat.int/geoserver/ows"
-get_map_url = "https://view.eumetsat.int/geoserver/ows"
+get_map_url = "https://view.eumetsat.int/geoserver/wms"
 version = "1.3.0"
 crs = "EPSG:4326"
+enable_getcapabilities_cache = true
+getcapabilities_cache_seconds = 60
+getcapabilities_cache_dir = "/tmp/eumetgrab"
 
 [wms.formats]
 jpeg = "image/jpeg"
 geotiff = "image/geotiff"
 png = "image/png"
 svg = "image/svg+xml"
+
+[wps]
+url = "https://view.eumetsat.int/geoserver/wps"
+timeout_seconds = 1800

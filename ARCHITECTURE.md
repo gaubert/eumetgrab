@@ -20,6 +20,7 @@ src/
 ├── main.rs    CLI definition, command dispatch, validation, application startup
 ├── config.rs  Per-user TOML configuration and platform-specific config paths
 ├── wms.rs     HTTP requests and WMS capabilities parsing
+├── wps.rs     Asynchronous native-resolution WPS downloads
 └── table.rs   Human-readable capabilities table formatting
 ```
 
@@ -44,9 +45,12 @@ The configuration contains service-level WMS settings:
 ```toml
 [wms]
 get_capabilities_url = "https://view.eumetsat.int/geoserver/ows"
-get_map_url = "https://view.eumetsat.int/geoserver/ows"
+get_map_url = "https://view.eumetsat.int/geoserver/wms"
 version = "1.3.0"
 crs = "EPSG:4326"
+enable_getcapabilities_cache = true
+getcapabilities_cache_seconds = 60
+getcapabilities_cache_dir = "/tmp/eumetgrab"
 
 [wms.formats]
 jpeg = "image/jpeg"
@@ -56,6 +60,14 @@ svg = "image/svg+xml"
 ```
 
 The CLI exposes the default format names `jpeg`, `geotiff`, `png`, and `svg`. The mapping is configuration-driven: adding another safe format key and MIME value enables that key through `--format`. Configured values are passed unchanged as the OGC WMS `FORMAT` parameter.
+
+Native-resolution downloads use the configured WPS service:
+
+```toml
+[wps]
+url = "https://view.eumetsat.int/geoserver/wps"
+timeout_seconds = 1800
+```
 
 ### `wms.rs`
 
@@ -67,6 +79,8 @@ Owns communication with the WMS service. It should provide small, testable opera
 4. Collecting offered GetMap image formats.
 5. Expanding a driving-layer time extent into individual timestamps.
 6. Building and sending GetMap requests.
+
+GetMap responses are validated before they are written. Known image formats are checked using their file signatures, while XML responses are treated as service errors; WMS `ServiceException`/`ExceptionText` content is extracted and returned to the command line.
 
 The HTTP client uses `reqwest` with Rustls so the executable does not depend on a separately installed OpenSSL runtime.
 
@@ -120,6 +134,20 @@ Save the returned image in --output-dir
 ```
 
 Each GetMap request should use the complete ordered layer list, the configured CRS, the WMS bounding box, the requested image dimensions, and the driving-layer timestamp.
+
+WMS GetMap requests include `tiled=true` and use the dedicated `/geoserver/wms` endpoint so compatible requests can be served from EUMETView's tile cache. GetCapabilities continues to use `/geoserver/ows`.
+
+### `wps.rs`
+
+`wps.rs` implements the native-resolution path used by `download --full-res`:
+
+1. Submit `gs:Download` with one layer, a CQL time filter, `image/tiff`, and the UI-compatible `compression=auto` parameter.
+2. Read the asynchronous `statusLocation` from the WPS response.
+3. Poll `GetExecutionStatus` until the process succeeds or fails.
+4. Read the result reference and request it with `filename` and `content-disposition=attachment` query parameters.
+5. Stream the ZIP to the output directory.
+
+No `targetSizeX` or `targetSizeY` values are sent, which leaves the product at its native resolution. WPS downloads are intentionally limited to one layer because `gs:Download` accepts a single `layerName`; WMS remains responsible for composited multi-layer images and explicit bounding boxes.
 
 The default output directory is `./eumetview-images/`, which is ignored by Git. Output filenames are deterministic and include the layer, timestamp, and sequence number.
 

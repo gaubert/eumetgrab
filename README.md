@@ -4,7 +4,7 @@ Command-line Rust client for downloading images from EUMETView.
 
 ## Current status
 
-The CLI supports WMS capabilities queries and downloading the latest image from a selected layer.
+The CLI supports WMS capabilities queries, WMS image downloads, and native-resolution downloads through EUMETView WPS.
 
 On the first run, `eumetgrab` creates a per-user configuration file:
 
@@ -27,7 +27,17 @@ png = "image/png"
 svg = "image/svg+xml"
 ```
 
-The default public endpoint is `https://view.eumetsat.int/geoserver/ows`; a ready-to-copy version is in [`config.example.toml`](config.example.toml).
+The default public endpoints are `https://view.eumetsat.int/geoserver/ows` for capabilities and `https://view.eumetsat.int/geoserver/wms` for cacheable map requests; a ready-to-copy version is in [`config.example.toml`](config.example.toml).
+
+GetCapabilities responses are cached for 60 seconds by default in `/tmp/eumetgrab` on Linux. Configure this under `[wms]`:
+
+```toml
+enable_getcapabilities_cache = true
+getcapabilities_cache_seconds = 60
+getcapabilities_cache_dir = "/tmp/eumetgrab"
+```
+
+Set `enable_getcapabilities_cache = false` to force a fresh capabilities request every time. The cache directory defaults to the platform temporary directory followed by `eumetgrab` when omitted.
 
 Use `--config PATH` to select another configuration file.
 
@@ -74,6 +84,17 @@ Layers are comma-separated and listed from top to bottom; the first layer is ren
 The bounding box uses WMS order: `MINX,MINY,MAXX,MAXY` in decimal degrees.
 The driving layer determines the available timestamps and therefore the number of images downloaded. If omitted, the first layer is used. Its temporal increment is discovered from the service and displayed in both human-readable and ISO 8601 form, for example `every 10 min (PT10M)`.
 Downloaded images are saved in the directory given by `--output-dir`; the default `eumetview-images/` directory is ignored by Git.
+
+For a native-resolution product, use `--full-res`. WPS downloads operate on one layer at a time, so exactly one layer must be provided. The WPS service returns a ZIP containing the native-resolution product and an SLD file; `--size` and `--bbox` do not apply in this mode:
+
+```console
+cargo run -- download \
+  --layers mtg_fd:rgb_geocolour \
+  --full-res \
+  --format geotiff
+```
+
+The WPS URL and polling timeout are configured under `[wps]`. The configured `geotiff` MIME type (`image/geotiff`) is translated to the WPS value `image/tiff`, as required by EUMETView. Full-resolution downloads can be very large; `eumetgrab` submits the request asynchronously, polls its status, and then downloads the result URL with the generated filename and attachment disposition used by the EUMETView UI.
 
 Run `cargo run -- --help`, `cargo run -- download --help`, or
 `cargo run -- get-capabilities --help` or `cargo run -- capabilities --help` for the complete CLI reference.
