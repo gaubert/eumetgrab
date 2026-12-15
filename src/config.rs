@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use std::{fs, io, path::PathBuf};
 
+const DEFAULT_WMS_URL: &str = "https://view.eumetsat.int/geoserver/ows";
+
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Config { pub wms: WmsConfig }
 
@@ -16,7 +18,7 @@ fn default_version() -> String { "1.3.0".into() }
 fn default_crs() -> String { "EPSG:4326".into() }
 
 impl Default for Config {
-    fn default() -> Self { Self { wms: WmsConfig { get_capabilities_url: String::new(), get_map_url: String::new(), version: default_version(), crs: default_crs() } } }
+    fn default() -> Self { Self { wms: WmsConfig { get_capabilities_url: DEFAULT_WMS_URL.into(), get_map_url: DEFAULT_WMS_URL.into(), version: default_version(), crs: default_crs() } } }
 }
 
 impl Config {

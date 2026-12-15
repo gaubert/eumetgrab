@@ -21,6 +21,8 @@ version = "1.3.0"
 crs = "EPSG:4326"
 ```
 
+The default public endpoint is `https://view.eumetsat.int/geoserver/ows`; a ready-to-copy version is in [`config.example.toml`](config.example.toml).
+
 Use `--config PATH` to select another configuration file.
 
 ## Usage
