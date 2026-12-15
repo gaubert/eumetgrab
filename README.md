@@ -10,7 +10,7 @@ The initial CLI accepts the parameters needed to construct an EUMETView image re
 
 ```console
 cargo run -- \
-  --layer some-layer \
+  --layers base-map roads labels \
   --start 2026-01-01T00:00:00Z \
   --end 2026-01-01T01:00:00Z \
   --size 1920x1080 \
@@ -19,4 +19,5 @@ cargo run -- \
 ```
 
 The bounding box is specified as `WEST,SOUTH,EAST,NORTH` in decimal degrees.
+Layers are listed from top to bottom; the first layer is rendered above the others.
 Downloaded images will be saved in the directory given by `--output-dir`.

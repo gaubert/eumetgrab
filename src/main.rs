@@ -4,9 +4,9 @@ use std::str::FromStr;
 #[derive(Debug, Parser)]
 #[command(name = "eumetgrab", version, about = "Download imagery from EUMETView")]
 struct Cli {
-    /// EUMETView layer identifier.
-    #[arg(long)]
-    layer: String,
+    /// EUMETView layer identifiers, ordered from top to bottom.
+    #[arg(long, num_args = 1..)]
+    layers: Vec<String>,
 
     /// Start of the requested time period, for example 2026-01-01T00:00:00Z.
     #[arg(long)]
@@ -90,7 +90,7 @@ fn main() {
     let cli = Cli::parse();
 
     println!("EUMETView download configuration:");
-    println!("  layer: {}", cli.layer);
+    println!("  layers (top to bottom): {}", cli.layers.join(", "));
     println!("  period: {} to {}", cli.start, cli.end);
     println!("  size: {}x{}", cli.size.width, cli.size.height);
     println!(
