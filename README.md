@@ -124,6 +124,8 @@ Tagged releases build self-contained executables for:
 | macOS Intel | native x86_64 binary |
 | macOS Apple Silicon | native arm64 binary |
 
+macOS GitHub Actions release jobs are temporarily disabled while macOS hosted runners are oversubscribed; the macOS targets remain defined in the release workflow for reactivation.
+
 Download the artifact matching the operating system and CPU architecture, extract it, and run `eumetgrab` directly. No Rust installation or runtime libraries are required.
 
-Every push to `main`, pull request, and version tag runs the same Rust test suite on Linux, macOS, and Windows through GitHub Actions. Cargo dependencies and build outputs are cached per platform; optimized release builds run in the release workflow for version tags.
+Every push to `main`, pull request, and version tag currently runs the same Rust test suite on Linux and Windows through GitHub Actions. macOS validation is temporarily paused. Cargo dependencies and build outputs are cached per platform; optimized release builds run in the release workflow for version tags.
