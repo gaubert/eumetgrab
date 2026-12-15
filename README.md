@@ -83,4 +83,4 @@ Tagged releases build self-contained executables for:
 
 Download the artifact matching the operating system and CPU architecture, extract it, and run `eumetgrab` directly. No Rust installation or runtime libraries are required.
 
-Every push to `main`, pull request, and version tag runs the same Rust test suite and release build on Linux, macOS, and Windows through GitHub Actions.
+Every push to `main`, pull request, and version tag runs the same Rust test suite on Linux, macOS, and Windows through GitHub Actions. Cargo dependencies and build outputs are cached per platform; optimized release builds run in the release workflow for version tags.
