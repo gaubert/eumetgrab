@@ -15,7 +15,8 @@ cargo run -- \
   --end 2026-01-01T01:00:00Z \
   --size 1920x1080 \
   --bbox -10.0,35.0,30.0,60.0 \
-  --output image.png
+  --output-dir ./images
 ```
 
 The bounding box is specified as `WEST,SOUTH,EAST,NORTH` in decimal degrees.
+Downloaded images will be saved in the directory given by `--output-dir`.

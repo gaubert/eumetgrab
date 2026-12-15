@@ -24,9 +24,9 @@ struct Cli {
     #[arg(long, value_parser = parse_bbox)]
     bbox: BoundingBox,
 
-    /// File to write the downloaded image to.
-    #[arg(short, long, default_value = "eumetview.png")]
-    output: String,
+    /// Directory where downloaded images will be written.
+    #[arg(long, default_value = ".")]
+    output_dir: String,
 }
 
 #[derive(Debug, Clone)]
@@ -97,6 +97,6 @@ fn main() {
         "  bbox: {},{},{},{}",
         cli.bbox.west, cli.bbox.south, cli.bbox.east, cli.bbox.north
     );
-    println!("  output: {}", cli.output);
+    println!("  output directory: {}", cli.output_dir);
     println!("Downloading is not implemented yet.");
 }
