@@ -70,9 +70,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let capabilities = wms::get_capabilities(&config.wms.get_capabilities_url, &config.wms.version)?;
             if args.format == "json" { println!("{}", serde_json::to_string_pretty(&capabilities)?); }
             else {
-                table::print_capabilities_table(&capabilities.layers);
-                println!("\nProjections: {}", capabilities.projections.join(", "));
-                println!("Image formats: {}", capabilities.image_formats.join(", "));
+                table::print_capabilities_table(&capabilities.layers, &capabilities.projections, &config.wms.formats);
             }
         },
         Command::Download(args) => download(&config, &path, args)?,
