@@ -4,8 +4,8 @@ use std::str::FromStr;
 #[derive(Debug, Parser)]
 #[command(name = "eumetgrab", version, about = "Download imagery from EUMETView")]
 struct Cli {
-    /// EUMETView layer identifiers, ordered from top to bottom.
-    #[arg(long, num_args = 1..)]
+    /// Comma-separated EUMETView layer identifiers, ordered from top to bottom.
+    #[arg(long, value_delimiter = ',', num_args = 1..)]
     layers: Vec<String>,
 
     /// Start of the requested time period, for example 2026-01-01T00:00:00Z.
@@ -20,7 +20,7 @@ struct Cli {
     #[arg(long, value_parser = parse_size)]
     size: ImageSize,
 
-    /// Geographic bounding box as WEST,SOUTH,EAST,NORTH in decimal degrees.
+    /// WMS bounding box as MINX,MINY,MAXX,MAXY in decimal degrees.
     #[arg(long, value_parser = parse_bbox)]
     bbox: BoundingBox,
 
@@ -62,7 +62,7 @@ fn parse_bbox(value: &str) -> Result<BoundingBox, String> {
         .split(',')
         .map(f64::from_str)
         .collect::<Result<_, _>>()
-        .map_err(|_| "bbox must use WEST,SOUTH,EAST,NORTH decimal degrees".to_owned())?;
+        .map_err(|_| "bbox must use WMS order MINX,MINY,MAXX,MAXY in decimal degrees".to_owned())?;
 
     let [west, south, east, north] = values.as_slice() else {
         return Err("bbox must contain exactly four values".to_owned());
@@ -75,7 +75,7 @@ fn parse_bbox(value: &str) -> Result<BoundingBox, String> {
         || west >= east
         || south >= north
     {
-        return Err("bbox must be WEST,SOUTH,EAST,NORTH within valid geographic ranges".to_owned());
+        return Err("bbox must be MINX,MINY,MAXX,MAXY within valid geographic ranges".to_owned());
     }
 
     Ok(BoundingBox {
