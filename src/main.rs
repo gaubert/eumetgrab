@@ -82,14 +82,14 @@ fn print_capabilities_table(layers: &[wms::LayerInfo]) {
             .map(|value| format!("every {} ({value})", human_increment(value)))
             .unwrap_or_else(|| "—".into());
         [
-            fit_cell(&layer.name, 36),
+            fit_cell(&layer.name, 32),
             fit_cell(&layer.title, 64),
-            fit_cell(layer.time_extent.as_deref().unwrap_or("static"), 52),
-            fit_cell(&increment, 28),
+            fit_cell(&compact_time_range(layer.time_extent.as_deref().unwrap_or("static")), 44),
+            fit_cell(&increment, 24),
         ]
     }).collect();
     let headers = ["Layer", "Title", "Time range", "Increment"].map(str::to_owned);
-    let widths = vec![36, 64, 52, 28];
+    let widths = vec![32, 64, 44, 24];
     let segments = widths.iter().map(|width| "─".repeat(width + 2)).collect::<Vec<_>>();
     let top = segments.join("─┬─");
     let middle = segments.join("─┼─");
@@ -124,5 +124,15 @@ fn fit_cell(value: &str, max_width: usize) -> String {
 
 fn human_increment(value: &str) -> String {
     let value = value.strip_prefix("PT").or_else(|| value.strip_prefix("P")).unwrap_or(value);
-    value.replace('H', " hours").replace('M', " min").replace('S', " sec").replace('D', " days")
+    value.replace('H', "h ").replace('M', "min ").replace('S', "s ").replace('D', "d ").trim().to_owned()
+}
+
+fn compact_time_range(value: &str) -> String {
+    let parts: Vec<_> = value.split('/').collect();
+    if parts.len() != 3 { return value.to_owned(); }
+    format!("{} → {}", compact_time(parts[0]), compact_time(parts[1]))
+}
+
+fn compact_time(value: &str) -> String {
+    value.replace('T', " ").replace(".000Z", "Z")
 }
