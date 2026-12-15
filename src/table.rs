@@ -37,18 +37,13 @@ pub fn print_capabilities_table(layers: &[LayerInfo], projections: &[String], fo
         println!("├{}┤", segments.join("┼"));
         for row in &basemap_rows { print_table_row(row, &widths); }
     }
-    println!("├{}┤", segments.join("┼"));
-    print_metadata_header("Projections", &widths);
-    for projection in projections {
-        print_table_row(&[projection.clone(), String::new(), String::new(), String::new()], &widths);
-    }
-    println!("├{}┤", segments.join("┼"));
-    print_metadata_header("Formats", &widths);
-    for (name, mime) in formats {
-        let format = fit_cell(&format!("{name} ({mime})"), widths[0]);
-        print_table_row(&[format, String::new(), String::new(), String::new()], &widths);
-    }
-    println!("└{}┘", segments.join("┴"));
+    print_full_separator(&widths);
+    print_metadata_section("Projections", projections, &widths);
+    print_full_separator(&widths);
+    print_full_width_line("Formats", &widths);
+    let format_values = formats.iter().map(|(name, mime)| format!("{name} ({mime})")).collect::<Vec<_>>();
+    print_metadata_section_values(&format_values, &widths);
+    print_full_separator_bottom(&widths);
 }
 
 pub fn print_layer_details(layers: &[LayerInfo]) {
@@ -88,8 +83,53 @@ fn print_table_row(row: &[String; 4], widths: &[usize]) {
     }).collect::<Vec<_>>().join(" │ "));
 }
 
-fn print_metadata_header(label: &str, widths: &[usize]) {
-    print_table_row(&[label.to_owned(), String::new(), String::new(), String::new()], widths);
+fn print_full_separator(widths: &[usize]) {
+    println!("├{}┤", "─".repeat(widths.iter().sum::<usize>() + 11));
+}
+
+fn print_full_separator_bottom(widths: &[usize]) {
+    println!("└{}┘", "─".repeat(widths.iter().sum::<usize>() + 11));
+}
+
+fn print_metadata_section(label: &str, values: &[String], widths: &[usize]) {
+    print_full_width_line(label, widths);
+    print_metadata_section_values(values, widths);
+}
+
+fn print_metadata_section_values(values: &[String], widths: &[usize]) {
+    let content_width = widths.iter().sum::<usize>() + 9;
+    for value in values {
+        for line in wrap_text(&format!("  {value}"), content_width) {
+            print_full_width_line(&line, widths);
+        }
+    }
+}
+
+fn print_full_width_line(value: &str, widths: &[usize]) {
+    let content_width = widths.iter().sum::<usize>() + 9;
+    let value = fit_cell(value, content_width);
+    let padding = content_width.saturating_sub(UnicodeWidthStr::width(value.as_str()));
+    println!("│ {}{} │", value, " ".repeat(padding));
+}
+
+fn wrap_text(value: &str, max_width: usize) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    let mut width = 0;
+    for word in value.split_whitespace() {
+        let word_width = UnicodeWidthStr::width(word);
+        let separator_width = usize::from(!line.is_empty());
+        if width + separator_width + word_width > max_width && !line.is_empty() {
+            lines.push(line);
+            line = String::new();
+            width = 0;
+        }
+        if !line.is_empty() { line.push(' '); width += 1; }
+        line.push_str(word);
+        width += word_width;
+    }
+    if !line.is_empty() { lines.push(line); }
+    lines
 }
 
 fn fit_cell(value: &str, max_width: usize) -> String {
