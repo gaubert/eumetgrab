@@ -26,7 +26,16 @@ pub fn print_capabilities_table(layers: &[LayerInfo]) {
     println!("┌{}┐", segments.join("┬"));
     print_table_row(&headers, &widths);
     println!("├{}┤", segments.join("┼"));
-    for row in rows { print_table_row(&row, &widths); }
+    let (dynamic_rows, basemap_rows): (Vec<_>, Vec<_>) = rows.into_iter()
+        .partition(|row| row[2] != "static");
+    for row in &dynamic_rows { print_table_row(row, &widths); }
+    if !basemap_rows.is_empty() {
+        println!("├{}┤", segments.join("┼"));
+        let section = ["Basemap".to_owned(), String::new(), String::new(), String::new()];
+        print_table_row(&section, &widths);
+        println!("├{}┤", segments.join("┼"));
+        for row in &basemap_rows { print_table_row(row, &widths); }
+    }
     println!("└{}┘", segments.join("┴"));
 }
 
