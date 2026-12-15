@@ -14,7 +14,7 @@ jobs:
     name: Linux x86_64 (static musl)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-unknown-linux-musl
@@ -24,7 +24,7 @@ jobs:
         run: cargo build --locked --release --target x86_64-unknown-linux-musl
       - name: Package
         run: tar -C target/x86_64-unknown-linux-musl/release -czf eumetgrab-linux-x86_64.tar.gz eumetgrab
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: eumetgrab-linux-x86_64
           path: eumetgrab-linux-x86_64.tar.gz
@@ -35,7 +35,7 @@ jobs:
     env:
       RUSTFLAGS: -C target-feature=+crt-static
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
@@ -44,7 +44,7 @@ jobs:
       - name: Package
         shell: pwsh
         run: Compress-Archive -Path target/x86_64-pc-windows-msvc/release/eumetgrab.exe -DestinationPath eumetgrab-windows-x86_64.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: eumetgrab-windows-x86_64
           path: eumetgrab-windows-x86_64.zip
@@ -62,7 +62,7 @@ jobs:
             runner: macos-14
             target: aarch64-apple-darwin
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -70,7 +70,7 @@ jobs:
         run: cargo build --locked --release --target ${{ matrix.target }}
       - name: Package
         run: tar -C target/${{ matrix.target }}/release -czf eumetgrab-macos-${{ matrix.arch }}.tar.gz eumetgrab
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: eumetgrab-macos-${{ matrix.arch }}
           path: eumetgrab-macos-${{ matrix.arch }}.tar.gz
@@ -81,7 +81,7 @@ jobs:
     needs: [linux, windows, macos]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           path: dist
           merge-multiple: true
