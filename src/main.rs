@@ -43,8 +43,8 @@ struct DownloadArgs {
     #[arg(long, default_value = "-180,-90,180,90")] bbox: String,
     /// Output directory for downloaded images.
     #[arg(long, default_value = "./eumetview-images")] output_dir: PathBuf,
-    /// Image format. Supported values are jpeg, geotiff, png, and svg.
-    #[arg(long, default_value = "png", value_parser = ["jpeg", "geotiff", "png", "svg"])]
+    /// Configured image format, for example jpeg, geotiff, png, or svg.
+    #[arg(long, default_value = "png")]
     format: String,
 }
 
@@ -92,8 +92,11 @@ fn download(config: &config::Config, config_path: &PathBuf, args: DownloadArgs) 
     let driving_info = capabilities.layers.iter().find(|layer| layer.name == driving)
         .ok_or_else(|| format!("driving layer '{driving}' was not found in capabilities"))?;
     let time = latest_time(driving_info.time_extent.as_deref().ok_or("driving layer has no time dimension")?);
-    let ogc_format = config.wms.formats.ogc_mime_type(&args.format)
-        .ok_or_else(|| format!("unsupported image format '{}'; use jpeg, geotiff, png, or svg", args.format))?;
+    let ogc_format = config.wms.formats.get(&args.format)
+        .ok_or_else(|| format!("unsupported image format '{}'; configured formats: {}", args.format, config.wms.formats.keys().cloned().collect::<Vec<_>>().join(", ")))?;
+    if !args.format.chars().all(|character| character.is_ascii_alphanumeric() || character == '-' || character == '_') {
+        return Err("image format names may contain only ASCII letters, numbers, '-' and '_'".into());
+    }
     info!("driving layer: {driving}");
     info!("selected timestamp: {time}");
     info!("layers, top to bottom: {}", args.layers.join(", "));

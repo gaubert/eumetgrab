@@ -39,7 +39,7 @@ cargo run -- download --layers msg_fes:h60b
 
 With no additional options, the latest available image is downloaded as a 1024×768 PNG to `./eumetview-images`.
 
-The request can be customized with `--size`, `--bbox`, `--output-dir`, `--driving-layer`, and `--format`. Supported formats and their default OGC MIME types are:
+The request can be customized with `--size`, `--bbox`, `--output-dir`, `--driving-layer`, and `--format`. The default configured formats and OGC MIME types are:
 
 | CLI format | WMS `FORMAT` value |
 | --- | --- |
@@ -47,6 +47,8 @@ The request can be customized with `--size`, `--bbox`, `--output-dir`, `--drivin
 | `geotiff` | `image/geotiff` |
 | `png` | `image/png` |
 | `svg` | `image/svg+xml` |
+
+Formats are configuration-driven. To add another WMS format, add a key and MIME type under `[wms.formats]`; for example, `webp = "image/webp"`, then use `--format webp`.
 
 Period downloads using `--start` and `--end` are planned but not implemented yet.
 

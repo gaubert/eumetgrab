@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::{fs, io, path::PathBuf};
+use std::{collections::BTreeMap, fs, io, path::PathBuf};
 
 const DEFAULT_WMS_URL: &str = "https://view.eumetsat.int/geoserver/ows";
 
@@ -12,36 +12,22 @@ pub struct WmsConfig {
     pub get_map_url: String,
     #[serde(default = "default_version")] pub version: String,
     #[serde(default = "default_crs")] pub crs: String,
-    #[serde(default)] pub formats: FormatConfig,
-}
-
-#[derive(Debug, Deserialize, Serialize)]
-pub struct FormatConfig {
-    #[serde(default = "default_jpeg")] pub jpeg: String,
-    #[serde(default = "default_geotiff")] pub geotiff: String,
-    #[serde(default = "default_png")] pub png: String,
-    #[serde(default = "default_svg")] pub svg: String,
-}
-
-impl Default for FormatConfig {
-    fn default() -> Self { Self { jpeg: default_jpeg(), geotiff: default_geotiff(), png: default_png(), svg: default_svg() } }
-}
-
-impl FormatConfig {
-    pub fn ogc_mime_type(&self, format: &str) -> Option<&str> {
-        match format { "jpeg" => Some(&self.jpeg), "geotiff" => Some(&self.geotiff), "png" => Some(&self.png), "svg" => Some(&self.svg), _ => None }
-    }
+    #[serde(default = "default_formats")] pub formats: BTreeMap<String, String>,
 }
 
 fn default_version() -> String { "1.3.0".into() }
 fn default_crs() -> String { "EPSG:4326".into() }
-fn default_jpeg() -> String { "image/jpeg".into() }
-fn default_geotiff() -> String { "image/geotiff".into() }
-fn default_png() -> String { "image/png".into() }
-fn default_svg() -> String { "image/svg+xml".into() }
+fn default_formats() -> BTreeMap<String, String> {
+    BTreeMap::from([
+        ("jpeg".into(), "image/jpeg".into()),
+        ("geotiff".into(), "image/geotiff".into()),
+        ("png".into(), "image/png".into()),
+        ("svg".into(), "image/svg+xml".into()),
+    ])
+}
 
 impl Default for Config {
-    fn default() -> Self { Self { wms: WmsConfig { get_capabilities_url: DEFAULT_WMS_URL.into(), get_map_url: DEFAULT_WMS_URL.into(), version: default_version(), crs: default_crs(), formats: FormatConfig::default() } } }
+    fn default() -> Self { Self { wms: WmsConfig { get_capabilities_url: DEFAULT_WMS_URL.into(), get_map_url: DEFAULT_WMS_URL.into(), version: default_version(), crs: default_crs(), formats: default_formats() } } }
 }
 
 impl Config {

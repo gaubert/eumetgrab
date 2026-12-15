@@ -55,7 +55,7 @@ png = "image/png"
 svg = "image/svg+xml"
 ```
 
-The CLI exposes the format names `jpeg`, `geotiff`, `png`, and `svg`. The configured values are passed unchanged as the OGC WMS `FORMAT` parameter.
+The CLI exposes the default format names `jpeg`, `geotiff`, `png`, and `svg`. The mapping is configuration-driven: adding another safe format key and MIME value enables that key through `--format`. Configured values are passed unchanged as the OGC WMS `FORMAT` parameter.
 
 ### `wms.rs`
 
