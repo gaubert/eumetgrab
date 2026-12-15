@@ -38,10 +38,15 @@ pub fn print_capabilities_table(layers: &[LayerInfo], projections: &[String], fo
         for row in &basemap_rows { print_table_row(row, &widths); }
     }
     println!("├{}┤", segments.join("┼"));
-    print_full_width_row("Projections", projections, &widths);
+    print_metadata_header("Projections", &widths);
+    for projection in projections {
+        print_table_row(&[projection.clone(), String::new(), String::new(), String::new()], &widths);
+    }
     println!("├{}┤", segments.join("┼"));
-    let format_values = formats.iter().map(|(name, mime)| format!("{name} ({mime})")).collect::<Vec<_>>();
-    print_full_width_row("Formats", &format_values, &widths);
+    print_metadata_header("Formats", &widths);
+    for (name, mime) in formats {
+        print_table_row(&[name.clone(), mime.clone(), String::new(), String::new()], &widths);
+    }
     println!("└{}┘", segments.join("┴"));
 }
 
@@ -65,33 +70,8 @@ fn print_table_row(row: &[String; 4], widths: &[usize]) {
     }).collect::<Vec<_>>().join(" │ "));
 }
 
-fn print_full_width_row(label: &str, values: &[String], widths: &[usize]) {
-    let total_width = widths.iter().sum::<usize>() + 11;
-    let value = format!("{label}: {}", values.join(", "));
-    for line in wrap_text(&value, total_width) {
-        let padding = total_width.saturating_sub(UnicodeWidthStr::width(line.as_str()));
-        println!("│ {}{} │", line, " ".repeat(padding));
-    }
-}
-
-fn wrap_text(value: &str, max_width: usize) -> Vec<String> {
-    let mut lines = Vec::new();
-    let mut line = String::new();
-    let mut width = 0;
-    for word in value.split_whitespace() {
-        let word_width = UnicodeWidthStr::width(word);
-        let separator_width = usize::from(!line.is_empty());
-        if width + separator_width + word_width > max_width && !line.is_empty() {
-            lines.push(line);
-            line = String::new();
-            width = 0;
-        }
-        if !line.is_empty() { line.push(' '); width += 1; }
-        line.push_str(word);
-        width += word_width;
-    }
-    if !line.is_empty() { lines.push(line); }
-    lines
+fn print_metadata_header(label: &str, widths: &[usize]) {
+    print_table_row(&[label.to_owned(), String::new(), String::new(), String::new()], widths);
 }
 
 fn fit_cell(value: &str, max_width: usize) -> String {
