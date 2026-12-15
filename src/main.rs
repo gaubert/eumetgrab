@@ -5,8 +5,13 @@ use std::str::FromStr;
 #[command(name = "eumetgrab", version, about = "Download imagery from EUMETView")]
 struct Cli {
     /// Comma-separated EUMETView layer identifiers, ordered from top to bottom.
-    #[arg(long, value_delimiter = ',', num_args = 1..)]
+    #[arg(long, required = true, value_delimiter = ',', num_args = 1..)]
     layers: Vec<String>,
+
+    /// Layer whose available timestamps determine the images to download.
+    /// Defaults to the first layer in --layers.
+    #[arg(long)]
+    driving_layer: Option<String>,
 
     /// Start of the requested time period, for example 2026-01-01T00:00:00Z.
     #[arg(long)]
@@ -88,9 +93,21 @@ fn parse_bbox(value: &str) -> Result<BoundingBox, String> {
 
 fn main() {
     let cli = Cli::parse();
+    let driving_layer = cli
+        .driving_layer
+        .as_deref()
+        .unwrap_or_else(|| cli.layers.first().map(String::as_str).unwrap_or_default());
+
+    if !cli.layers.iter().any(|layer| layer == driving_layer) {
+        eprintln!(
+            "error: driving layer '{driving_layer}' must be included in --layers"
+        );
+        std::process::exit(2);
+    }
 
     println!("EUMETView download configuration:");
     println!("  layers (top to bottom): {}", cli.layers.join(", "));
+    println!("  driving layer: {}", driving_layer);
     println!("  period: {} to {}", cli.start, cli.end);
     println!("  size: {}x{}", cli.size.width, cli.size.height);
     println!(
