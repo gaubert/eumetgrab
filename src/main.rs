@@ -91,14 +91,14 @@ fn print_capabilities_table(layers: &[wms::LayerInfo]) {
     }).collect();
     let headers = ["Layer", "Title", "Time range", "Increment"].map(str::to_owned);
     let segments = widths.iter().map(|width| "─".repeat(width + 2)).collect::<Vec<_>>();
-    let top = segments.join("─┬─");
-    let middle = segments.join("─┼─");
-    let bottom = segments.join("─┴─");
-    println!("┌─{}─┐", top);
+    let top = segments.join("┬");
+    let middle = segments.join("┼");
+    let bottom = segments.join("┴");
+    println!("┌{}┐", top);
     print_table_row(&headers, &widths);
-    println!("├─{}─┤", middle);
+    println!("├{}┤", middle);
     for row in rows { print_table_row(&row, &widths); }
-    println!("└─{}─┘", bottom);
+    println!("└{}┘", bottom);
 }
 
 fn table_widths() -> Vec<usize> {
