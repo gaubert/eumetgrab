@@ -3,6 +3,7 @@ mod wms;
 
 use clap::{Args, Parser, Subcommand};
 use std::path::PathBuf;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 #[derive(Debug, Parser)]
 #[command(name = "eumetgrab", version, about = "Download imagery from EUMETView")]
@@ -81,31 +82,44 @@ fn print_capabilities_table(layers: &[wms::LayerInfo]) {
             .map(|value| format!("every {} ({value})", human_increment(value)))
             .unwrap_or_else(|| "—".into());
         [
-            layer.name.clone(),
-            layer.title.clone(),
-            layer.time_extent.clone().unwrap_or_else(|| "static".into()),
-            increment,
+            fit_cell(&layer.name, 36),
+            fit_cell(&layer.title, 64),
+            fit_cell(layer.time_extent.as_deref().unwrap_or("static"), 52),
+            fit_cell(&increment, 28),
         ]
     }).collect();
-    let headers = ["Layer", "Title", "Time range", "Increment"];
-    let widths = (0..4).map(|column| {
-        std::iter::once(headers[column].len())
-            .chain(rows.iter().map(|row| row[column].len()))
-            .max().unwrap_or(0)
-    }).collect::<Vec<_>>();
+    let headers = ["Layer", "Title", "Time range", "Increment"].map(str::to_owned);
+    let widths = vec![36, 64, 52, 28];
     let segments = widths.iter().map(|width| "─".repeat(width + 2)).collect::<Vec<_>>();
     let top = segments.join("─┬─");
     let middle = segments.join("─┼─");
     let bottom = segments.join("─┴─");
     println!("┌─{}─┐", top);
-    print_table_row(&headers.map(str::to_owned), &widths);
+    print_table_row(&headers, &widths);
     println!("├─{}─┤", middle);
     for row in rows { print_table_row(&row, &widths); }
     println!("└─{}─┘", bottom);
 }
 
 fn print_table_row(row: &[String; 4], widths: &[usize]) {
-    println!("│ {} │", (0..4).map(|column| format!("{:<width$}", row[column], width = widths[column])).collect::<Vec<_>>().join(" │ "));
+    println!("│ {} │", (0..4).map(|column| {
+        let padding = widths[column].saturating_sub(UnicodeWidthStr::width(row[column].as_str()));
+        format!("{}{}", row[column], " ".repeat(padding))
+    }).collect::<Vec<_>>().join(" │ "));
+}
+
+fn fit_cell(value: &str, max_width: usize) -> String {
+    if UnicodeWidthStr::width(value) <= max_width { return value.to_owned(); }
+    let mut result = String::new();
+    let mut width = 0;
+    for character in value.chars() {
+        let character_width = UnicodeWidthChar::width(character).unwrap_or(0);
+        if width + character_width + 1 > max_width { break; }
+        result.push(character);
+        width += character_width;
+    }
+    result.push('…');
+    result
 }
 
 fn human_increment(value: &str) -> String {
