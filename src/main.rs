@@ -102,16 +102,17 @@ fn print_capabilities_table(layers: &[wms::LayerInfo]) {
 }
 
 fn table_widths() -> Vec<usize> {
-    let terminal_width = std::env::var("COLUMNS")
+    let terminal_width = terminal_size::terminal_size()
+        .map(|(terminal_size::Width(width), _)| width as usize)
+        .or_else(|| std::env::var("COLUMNS")
         .ok()
-        .and_then(|value| value.parse::<usize>().ok())
-        .unwrap_or(120)
-        .max(70);
-    let available = terminal_width.saturating_sub(13);
-    let layer = (available * 20 / 100).clamp(14, 32);
-    let title = (available * 36 / 100).clamp(24, 64);
-    let time = (available * 26 / 100).clamp(18, 44);
-    let increment = available.saturating_sub(layer + title + time).max(12);
+        .and_then(|value| value.parse::<usize>().ok()))
+        .unwrap_or(120);
+    let available = terminal_width.saturating_sub(13).max(4);
+    let layer = available * 20 / 100;
+    let title = available * 36 / 100;
+    let time = available * 26 / 100;
+    let increment = available - layer - title - time;
     vec![layer, title, time, increment]
 }
 
