@@ -51,6 +51,23 @@ pub fn print_capabilities_table(layers: &[LayerInfo], projections: &[String], fo
     println!("└{}┘", segments.join("┴"));
 }
 
+pub fn print_layer_details(layers: &[LayerInfo]) {
+    for (index, layer) in layers.iter().enumerate() {
+        if index > 0 { println!(); }
+        println!("Layer: {}", layer.name);
+        println!("  Title: {}", layer.title);
+        match layer.time_extent.as_deref() {
+            Some(extent) => {
+                println!("  Time range: {}", compact_time_range(extent));
+                if let Some(increment) = extent.split('/').nth(2) {
+                    println!("  Increment: every {} ({increment})", human_increment(increment));
+                }
+            }
+            None => println!("  Type: static / basemap"),
+        }
+    }
+}
+
 fn table_widths(rows: &[[String; 4]]) -> Vec<usize> {
     let terminal_width = terminal_size::terminal_size()
         .map(|(terminal_size::Width(width), _)| width as usize)

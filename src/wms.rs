@@ -3,10 +3,10 @@ use roxmltree::Document;
 use serde::Serialize;
 use std::{error::Error, fs, path::Path};
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct LayerInfo { pub name: String, pub title: String, pub time_extent: Option<String> }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Capabilities {
     pub layers: Vec<LayerInfo>,
     pub projections: Vec<String>,

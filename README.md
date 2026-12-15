@@ -55,9 +55,12 @@ Period downloads using `--start` and `--end` are planned but not implemented yet
 Inspect the configured service with:
 
 ```console
-cargo run -- capabilities
-cargo run -- capabilities --format json
+cargo run -- get-capabilities
+cargo run -- get-capabilities --format json
+cargo run -- get-capabilities --layers msg_fes:h60b,msg_fes:rgb_natural
 ```
+
+Providing `--layers` prints a detailed view for each requested layer. The `capabilities` command remains a compatibility alias for `get-capabilities`.
 
 Layers are comma-separated and listed from top to bottom; the first layer is rendered above the others.
 The bounding box uses WMS order: `MINX,MINY,MAXX,MAXY` in decimal degrees.

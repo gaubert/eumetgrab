@@ -22,6 +22,7 @@ enum Command {
     /// Download images for all available times in a period.
     Download(DownloadArgs),
     /// Query and display WMS layer capabilities.
+    #[command(name = "get-capabilities", visible_alias = "capabilities")]
     Capabilities(CapabilitiesArgs),
 }
 
@@ -53,6 +54,9 @@ struct CapabilitiesArgs {
     /// Output format.
     #[arg(long, default_value = "text", value_parser = ["text", "json"])]
     format: String,
+    /// Optional comma-separated layer names for a detailed layer view.
+    #[arg(long, value_delimiter = ',')]
+    layers: Option<Vec<String>>,
 }
 
 fn main() {
@@ -68,14 +72,22 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         Command::Capabilities(args) => {
             if config.wms.get_capabilities_url.is_empty() { return Err(format!("set wms.get_capabilities_url in {}", path.display()).into()); }
             let capabilities = wms::get_capabilities(&config.wms.get_capabilities_url, &config.wms.version)?;
-            if args.format == "json" { println!("{}", serde_json::to_string_pretty(&capabilities)?); }
+            let layers = select_layers(&capabilities.layers, args.layers.as_deref())?;
+            let selected_capabilities = wms::Capabilities { layers, projections: capabilities.projections.clone(), image_formats: capabilities.image_formats.clone() };
+            if args.format == "json" { println!("{}", serde_json::to_string_pretty(&selected_capabilities)?); }
             else {
-                table::print_capabilities_table(&capabilities.layers, &capabilities.projections, &config.wms.formats);
+                if args.layers.is_some() { table::print_layer_details(&selected_capabilities.layers); }
+                else { table::print_capabilities_table(&selected_capabilities.layers, &selected_capabilities.projections, &config.wms.formats); }
             }
         },
         Command::Download(args) => download(&config, &path, args)?,
     }
     Ok(())
+}
+
+fn select_layers(all_layers: &[wms::LayerInfo], requested: Option<&[String]>) -> Result<Vec<wms::LayerInfo>, Box<dyn std::error::Error>> {
+    let Some(requested) = requested else { return Ok(all_layers.to_vec()); };
+    requested.iter().map(|name| all_layers.iter().find(|layer| &layer.name == name).cloned().ok_or_else(|| format!("layer '{name}' was not found in capabilities").into())).collect()
 }
 
 fn download(config: &config::Config, config_path: &PathBuf, args: DownloadArgs) -> Result<(), Box<dyn std::error::Error>> {
