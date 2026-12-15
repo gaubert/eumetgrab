@@ -31,7 +31,7 @@ pub fn print_capabilities_table(layers: &[LayerInfo]) {
     for row in &dynamic_rows { print_table_row(row, &widths); }
     if !basemap_rows.is_empty() {
         println!("├{}┤", segments.join("┼"));
-        let section = ["Basemap".to_owned(), String::new(), String::new(), String::new()];
+        let section = ["Basemaps".to_owned(), String::new(), String::new(), String::new()];
         print_table_row(&section, &widths);
         println!("├{}┤", segments.join("┼"));
         for row in &basemap_rows { print_table_row(row, &widths); }
