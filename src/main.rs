@@ -93,12 +93,15 @@ fn print_capabilities_table(layers: &[wms::LayerInfo]) {
             .chain(rows.iter().map(|row| row[column].len()))
             .max().unwrap_or(0)
     }).collect::<Vec<_>>();
-    let separator = widths.iter().map(|width| "─".repeat(width + 2)).collect::<Vec<_>>().join("─┼─");
-    println!("┌─{}─┐", separator);
+    let segments = widths.iter().map(|width| "─".repeat(width + 2)).collect::<Vec<_>>();
+    let top = segments.join("─┬─");
+    let middle = segments.join("─┼─");
+    let bottom = segments.join("─┴─");
+    println!("┌─{}─┐", top);
     print_table_row(&headers.map(str::to_owned), &widths);
-    println!("├─{}─┤", separator);
+    println!("├─{}─┤", middle);
     for row in rows { print_table_row(&row, &widths); }
-    println!("└─{}─┘", separator);
+    println!("└─{}─┘", bottom);
 }
 
 fn print_table_row(row: &[String; 4], widths: &[usize]) {
