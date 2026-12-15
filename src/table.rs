@@ -38,11 +38,14 @@ pub fn print_capabilities_table(layers: &[LayerInfo], projections: &[String], fo
         for row in &basemap_rows { print_table_row(row, &widths); }
     }
     print_full_separator(&widths);
-    print_metadata_section("Projections", projections, &widths);
+    print_full_width_line("Projections", &widths);
     print_full_separator(&widths);
-    print_full_width_line("Formats", &widths);
+    print_metadata_values(projections, &widths);
+    print_full_separator(&widths);
     let format_values = formats.iter().map(|(name, mime)| format!("{name} ({mime})")).collect::<Vec<_>>();
-    print_metadata_section_values(&format_values, &widths);
+    print_full_width_line("Formats", &widths);
+    print_full_separator(&widths);
+    print_metadata_values(&format_values, &widths);
     print_full_separator_bottom(&widths);
 }
 
@@ -91,17 +94,11 @@ fn print_full_separator_bottom(widths: &[usize]) {
     println!("└{}┘", "─".repeat(widths.iter().sum::<usize>() + 11));
 }
 
-fn print_metadata_section(label: &str, values: &[String], widths: &[usize]) {
-    print_full_width_line(label, widths);
-    print_metadata_section_values(values, widths);
-}
-
-fn print_metadata_section_values(values: &[String], widths: &[usize]) {
+fn print_metadata_values(values: &[String], widths: &[usize]) {
     let content_width = widths.iter().sum::<usize>() + 9;
-    for value in values {
-        for line in wrap_text(&format!("  {value}"), content_width) {
-            print_full_width_line(&line, widths);
-        }
+    let value = format!("  {}", values.join(", "));
+    for line in wrap_text(&value, content_width) {
+        print_full_width_line(&line, widths);
     }
 }
 
