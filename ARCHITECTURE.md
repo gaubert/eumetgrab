@@ -19,6 +19,7 @@ Layers are supplied in rendering order, from top to bottom. The driving layer de
 src/
 ├── main.rs    CLI definition, command dispatch, validation, application startup
 ├── config.rs  Per-user TOML configuration and platform-specific config paths
+├── progress.rs Shared byte progress bars for response downloads
 ├── wms.rs     HTTP requests and WMS capabilities parsing
 ├── wps.rs     Asynchronous native-resolution WPS downloads
 └── table.rs   Human-readable capabilities table formatting
@@ -67,6 +68,10 @@ Native-resolution downloads use the configured WPS service:
 [wps]
 url = "https://view.eumetsat.int/geoserver/wps"
 timeout_seconds = 1800
+
+[download]
+max_retries = 3
+backoff_increment_seconds = 10
 ```
 
 ### `wms.rs`
@@ -83,6 +88,10 @@ Owns communication with the WMS service. It should provide small, testable opera
 GetMap responses are validated before they are written. Known image formats are checked using their file signatures, while XML responses are treated as service errors; WMS `ServiceException`/`ExceptionText` content is extracted and returned to the command line.
 
 The HTTP client uses `reqwest` with Rustls so the executable does not depend on a separately installed OpenSSL runtime.
+
+### `progress.rs`
+
+Streams HTTP responses in chunks while updating an `indicatif` progress bar. It supports both known response lengths, which show bytes and ETA, and unknown lengths, which use a spinner. WMS responses are collected for validation before being saved; WPS ZIP responses are streamed directly to disk.
 
 ### `table.rs`
 
@@ -149,7 +158,9 @@ WMS GetMap requests include `tiled=true` and use the dedicated `/geoserver/wms` 
 
 No `targetSizeX` or `targetSizeY` values are sent, which leaves the product at its native resolution. WPS downloads are intentionally limited to one layer because `gs:Download` accepts a single `layerName`; WMS remains responsible for composited multi-layer images and explicit bounding boxes.
 
-The default output directory is `./eumetview-images/`, which is ignored by Git. Output filenames are deterministic and include the layer, timestamp, and sequence number.
+The command-level retry wrapper applies to both WMS and WPS downloads. It makes `max_retries` additional attempts after the initial request and sleeps for `backoff_increment_seconds * retry_number` between attempts.
+
+The default output directory is `./eumetview-images/`, which is ignored by Git. Output filenames are deterministic and include the layer and timestamp; full-resolution WPS outputs additionally use the `fullres.zip` suffix.
 
 ## Portability and releases
 

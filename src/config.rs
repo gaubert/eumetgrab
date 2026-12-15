@@ -10,6 +10,8 @@ pub struct Config {
     pub wms: WmsConfig,
     #[serde(default = "default_wps_config")]
     pub wps: WpsConfig,
+    #[serde(default = "default_download_config")]
+    pub download: DownloadConfig,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -37,6 +39,14 @@ pub struct WpsConfig {
     pub timeout_seconds: u64,
 }
 
+#[derive(Debug, Deserialize, Serialize)]
+pub struct DownloadConfig {
+    #[serde(default = "default_max_retries")]
+    pub max_retries: u32,
+    #[serde(default = "default_backoff_increment_seconds")]
+    pub backoff_increment_seconds: u64,
+}
+
 fn default_version() -> String {
     "1.3.0".into()
 }
@@ -59,6 +69,18 @@ fn default_wps_config() -> WpsConfig {
     WpsConfig {
         url: DEFAULT_WPS_URL.into(),
         timeout_seconds: default_wps_timeout_seconds(),
+    }
+}
+fn default_max_retries() -> u32 {
+    3
+}
+fn default_backoff_increment_seconds() -> u64 {
+    10
+}
+fn default_download_config() -> DownloadConfig {
+    DownloadConfig {
+        max_retries: default_max_retries(),
+        backoff_increment_seconds: default_backoff_increment_seconds(),
     }
 }
 fn default_formats() -> BTreeMap<String, String> {
@@ -84,6 +106,7 @@ impl Default for Config {
                 getcapabilities_cache_dir: default_getcapabilities_cache_dir(),
             },
             wps: default_wps_config(),
+            download: default_download_config(),
         }
     }
 }

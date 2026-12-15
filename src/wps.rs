@@ -1,6 +1,7 @@
+use crate::progress;
 use reqwest::blocking::Client;
 use roxmltree::Document;
-use std::{error::Error, fs::File, io::Write, path::Path, thread, time::Duration};
+use std::{error::Error, path::Path, thread, time::Duration};
 
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
 
@@ -27,7 +28,7 @@ pub fn download_full_resolution(
     log::info!("WPS request accepted; polling execution status");
     let result_url = poll_until_complete(&client, &status_url, timeout)?;
     log::info!("WPS request completed; downloading result archive");
-    let mut response = client
+    let response = client
         .get(&result_url)
         .query(&[
             (
@@ -41,9 +42,11 @@ pub fn download_full_resolution(
         ])
         .send()?
         .error_for_status()?;
-    let mut file = File::create(output)?;
-    response.copy_to(&mut file)?;
-    file.flush()?;
+    progress::save_response(
+        response,
+        output,
+        &format!("Downloading {}", output.display()),
+    )?;
     Ok(())
 }
 

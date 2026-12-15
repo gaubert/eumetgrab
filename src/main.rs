@@ -1,11 +1,12 @@
 mod config;
+mod progress;
 mod table;
 mod wms;
 mod wps;
 
 use clap::{Args, Parser, Subcommand};
 use log::info;
-use std::path::PathBuf;
+use std::{path::PathBuf, thread, time::Duration};
 
 #[derive(Debug, Parser)]
 #[command(name = "eumetgrab", version, about = "Download imagery from EUMETView")]
@@ -35,10 +36,10 @@ struct DownloadArgs {
     /// Layer whose timestamps drive the download. Defaults to the first layer.
     #[arg(long)]
     driving_layer: Option<String>,
-    /// Beginning of the requested period. Omit with --end to download the latest image.
+    /// Beginning of the requested period. If --end is omitted, the current UTC time is used.
     #[arg(long)]
     start: Option<String>,
-    /// End of the requested period. Omit with --start to download the latest image.
+    /// End of the requested period. Requires --start.
     #[arg(long)]
     end: Option<String>,
     /// Image dimensions, for example 1920x1080.
@@ -57,6 +58,9 @@ struct DownloadArgs {
     /// This mode requires exactly one layer and does not use --size or --bbox.
     #[arg(long)]
     full_res: bool,
+    /// Redownload files that already exist in the output directory.
+    #[arg(long)]
+    force: bool,
 }
 
 #[derive(Debug, Args)]
@@ -158,8 +162,8 @@ fn download(
     if !args.layers.iter().any(|layer| layer == driving) {
         return Err(format!("driving layer '{driving}' must be included in --layers").into());
     }
-    if args.start.is_some() != args.end.is_some() {
-        return Err("--start and --end must be provided together".into());
+    if args.start.is_none() && args.end.is_some() {
+        return Err("--end requires --start".into());
     }
     let size = parse_size(&args.size)?;
     let bbox = parse_bbox(&args.bbox)?;
@@ -199,7 +203,17 @@ fn download(
         .time_extent
         .as_deref()
         .ok_or("driving layer has no time dimension")?;
-    let timestamps = match (args.start.as_deref(), args.end.as_deref()) {
+    let end = args
+        .end
+        .clone()
+        .or_else(|| args.start.as_ref().map(|_| current_time()));
+    if args.start.is_some() && args.end.is_none() {
+        info!(
+            "no --end provided; using current UTC time: {}",
+            end.as_deref().unwrap()
+        );
+    }
+    let timestamps = match (args.start.as_deref(), end.as_deref()) {
         (Some(start), Some(end)) => wms::timestamps_for_extent(extent, start, end)?,
         (None, None) => vec![latest_time(extent)],
         _ => unreachable!(),
@@ -209,6 +223,12 @@ fn download(
     }
     info!("driving layer: {driving}");
     info!("selected {} timestamp(s)", timestamps.len());
+    info!(
+        "download time range: {} to {}",
+        timestamps.first().expect("timestamps cannot be empty"),
+        timestamps.last().expect("timestamps cannot be empty")
+    );
+    info!("expected images: {}", timestamps.len());
     info!("layers, top to bottom: {}", args.layers.join(", "));
     if args.full_res {
         info!("download mode: full native resolution through WPS");
@@ -229,58 +249,104 @@ fn download(
         "created or verified output directory: {}",
         args.output_dir.display()
     );
+    let mut downloaded_count = 0;
+    let mut existing_count = 0;
     for (index, time) in timestamps.iter().enumerate() {
         let filename = if args.full_res {
             format!(
-                "{}_{}_fullres_{:05}.zip",
+                "{}_{}_fullres.zip",
                 safe_name(driving),
-                time.replace([':', '.', '+'], "-"),
-                index + 1
+                time.replace([':', '.', '+'], "-")
             )
         } else {
             format!(
-                "{}_{}_{:05}.{}",
+                "{}_{}.{}",
                 safe_name(driving),
                 time.replace([':', '.', '+'], "-"),
-                index + 1,
                 args.format
             )
         };
         let output = args.output_dir.join(filename);
+        if output.exists() && !args.force {
+            existing_count += 1;
+            info!("skipping existing image: {}", output.display());
+            continue;
+        }
         info!(
             "requesting image {}/{} at {time}",
             index + 1,
             timestamps.len()
         );
         if args.full_res {
-            wps::download_full_resolution(
-                &config.wps.url,
-                driving,
-                time,
-                wps::output_format_for_wps(ogc_format),
-                std::time::Duration::from_secs(config.wps.timeout_seconds),
-                &output,
-            )?;
+            retry_download(&config.download, &output, || {
+                wps::download_full_resolution(
+                    &config.wps.url,
+                    driving,
+                    time,
+                    wps::output_format_for_wps(ogc_format),
+                    Duration::from_secs(config.wps.timeout_seconds),
+                    &output,
+                )
+            })?;
         } else {
-            wms::download_map(
-                &config.wms.get_map_url,
-                &config.wms.version,
-                &config.wms.crs,
-                &args.layers,
-                bbox,
-                size,
-                time,
-                ogc_format,
-                &output,
-            )?;
+            retry_download(&config.download, &output, || {
+                wms::download_map(
+                    &config.wms.get_map_url,
+                    &config.wms.version,
+                    &config.wms.crs,
+                    &args.layers,
+                    bbox,
+                    size,
+                    time,
+                    ogc_format,
+                    &output,
+                )
+            })?;
         }
         info!("saved image to {}", output.display());
+        downloaded_count += 1;
     }
+    info!(
+        "download complete: {}/{} images available ({} downloaded, {} already existed); available in {}",
+        downloaded_count + existing_count,
+        timestamps.len(),
+        downloaded_count,
+        existing_count,
+        args.output_dir.display()
+    );
     Ok(())
 }
 
+fn retry_download<F>(
+    config: &config::DownloadConfig,
+    output: &PathBuf,
+    mut download: F,
+) -> Result<(), Box<dyn std::error::Error>>
+where
+    F: FnMut() -> Result<(), Box<dyn std::error::Error>>,
+{
+    for attempt in 0..=config.max_retries {
+        match download() {
+            Ok(()) => return Ok(()),
+            Err(error) if attempt < config.max_retries => {
+                let retry_number = attempt + 1;
+                let delay_seconds = config.backoff_increment_seconds * retry_number as u64;
+                log::warn!(
+                    "download failed for {} (attempt {}/{}): {error}; retrying in {delay_seconds}s",
+                    output.display(),
+                    attempt + 1,
+                    config.max_retries + 1,
+                );
+                thread::sleep(Duration::from_secs(delay_seconds));
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    unreachable!("retry loop always returns")
+}
+
 fn latest_time(extent: &str) -> String {
-    extent
+    let value = extent
         .split('/')
         .nth(1)
         .unwrap_or(extent)
@@ -288,7 +354,13 @@ fn latest_time(extent: &str) -> String {
         .max()
         .unwrap_or(extent)
         .trim()
-        .to_owned()
+        .to_owned();
+    wms::normalize_timestamp(&value)
+}
+
+fn current_time() -> String {
+    chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now())
+        .to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
 
 fn safe_name(value: &str) -> String {
@@ -366,7 +438,31 @@ mod tests {
     }
 
     #[test]
+    fn current_time_is_rfc3339() {
+        assert!(chrono::DateTime::parse_from_rfc3339(&current_time()).is_ok());
+    }
+
+    #[test]
     fn creates_safe_output_names() {
         assert_eq!(safe_name("msg_fes:h60b"), "msg_fes_h60b");
+    }
+
+    #[test]
+    fn retries_until_download_succeeds() {
+        let config = config::DownloadConfig {
+            max_retries: 2,
+            backoff_increment_seconds: 0,
+        };
+        let mut attempts = 0;
+        let result = retry_download(&config, &PathBuf::from("image.png"), || {
+            attempts += 1;
+            if attempts < 3 {
+                Err("temporary failure".into())
+            } else {
+                Ok(())
+            }
+        });
+        assert!(result.is_ok());
+        assert_eq!(attempts, 3);
     }
 }

@@ -1,3 +1,4 @@
+use crate::progress;
 use chrono::{DateTime, Duration, FixedOffset, SecondsFormat};
 use reqwest::blocking::Client;
 use reqwest::header::CONTENT_TYPE;
@@ -203,7 +204,7 @@ pub fn download_map(
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default()
         .to_owned();
-    let bytes = response.bytes()?;
+    let bytes = progress::read_response(response, &format!("Downloading {}", output.display()))?;
     validate_image_response(&bytes, &content_type, format)?;
     fs::write(output, bytes)?;
     Ok(())
@@ -292,8 +293,10 @@ pub fn timestamps_for_extent(
     start: &str,
     end: &str,
 ) -> Result<Vec<String>, Box<dyn Error>> {
-    let requested_start = parse_timestamp(start)?;
-    let requested_end = parse_timestamp(end)?;
+    let requested_start = parse_timestamp(start)
+        .map_err(|error| format!("invalid --start value '{start}': {error}"))?;
+    let requested_end =
+        parse_timestamp(end).map_err(|error| format!("invalid --end value '{end}': {error}"))?;
     if requested_start > requested_end {
         return Err("--start must not be later than --end".into());
     }
@@ -325,7 +328,7 @@ pub fn timestamps_for_extent(
     let mut timestamps = Vec::new();
     while current <= end {
         if current >= requested_start {
-            timestamps.push(current.to_rfc3339_opts(SecondsFormat::Millis, true));
+            timestamps.push(current.to_rfc3339_opts(SecondsFormat::Secs, true));
         }
         current += step;
     }
@@ -333,7 +336,64 @@ pub fn timestamps_for_extent(
 }
 
 fn parse_timestamp(value: &str) -> Result<DateTime<FixedOffset>, Box<dyn Error>> {
-    Ok(DateTime::parse_from_rfc3339(value)?)
+    let normalized = normalize_timestamp(value);
+    DateTime::parse_from_rfc3339(&normalized).map_err(|error| {
+        format!(
+            "expected YYYY-MM-DD or YYYYMMDD with optional time (HH, HHMM, HHMMSS, HH:MM, HHhMM, HHhMMm, or HHhMMmSS), optionally followed by a timezone (normalized value '{normalized}'): {error}"
+        )
+        .into()
+    })
+}
+
+pub fn normalize_timestamp(value: &str) -> String {
+    let value = value.trim();
+    let Some((date, time)) = value.split_once('T') else {
+        return format!("{}T00:00:00Z", normalize_date(value));
+    };
+    let date = normalize_date(date);
+    let (clock, timezone) = split_timezone(time);
+    let clock = normalize_clock(clock);
+    format!("{date}T{clock}{timezone}")
+}
+
+fn normalize_date(value: &str) -> String {
+    if value.len() == 8 && value.chars().all(|character| character.is_ascii_digit()) {
+        format!("{}-{}-{}", &value[..4], &value[4..6], &value[6..8])
+    } else {
+        value.to_owned()
+    }
+}
+
+fn split_timezone(value: &str) -> (&str, &str) {
+    if value.ends_with('Z') {
+        (&value[..value.len() - 1], "Z")
+    } else if let Some(index) = value[1..].find(['+', '-']) {
+        let index = index + 1;
+        (&value[..index], &value[index..])
+    } else {
+        (value, "Z")
+    }
+}
+
+fn normalize_clock(value: &str) -> String {
+    let clock = value
+        .replace(['h', 'H', 'm', 'M', 's', 'S'], ":")
+        .trim_end_matches(':')
+        .to_owned();
+    if clock.chars().all(|character| character.is_ascii_digit()) {
+        match clock.len() {
+            2 => return format!("{clock}:00:00"),
+            4 => return format!("{}:{}:00", &clock[..2], &clock[2..]),
+            6 => return format!("{}:{}:{}", &clock[..2], &clock[2..4], &clock[4..]),
+            _ => {}
+        }
+    }
+    let components: Vec<_> = clock.split(':').collect();
+    match components.len() {
+        1 => format!("{}:00:00", components[0]),
+        2 => format!("{}:{}:00", components[0], components[1]),
+        _ => clock,
+    }
 }
 
 fn parse_iso_duration(value: &str) -> Result<Duration, Box<dyn Error>> {
@@ -389,6 +449,41 @@ mod tests {
         let response = br#"<?xml version="1.0"?><ServiceExceptionReport><ServiceException>Invalid TIME value</ServiceException></ServiceExceptionReport>"#;
         let error = validate_image_response(response, "text/xml", "image/png").unwrap_err();
         assert!(error.to_string().contains("Invalid TIME value"));
+    }
+
+    #[test]
+    fn normalizes_short_utc_timestamps() {
+        assert_eq!(normalize_timestamp("2026-10-05"), "2026-10-05T00:00:00Z");
+        assert_eq!(normalize_timestamp("2026-10-05T10"), "2026-10-05T10:00:00Z");
+        assert_eq!(
+            normalize_timestamp("2026-10-05T1030"),
+            "2026-10-05T10:30:00Z"
+        );
+        assert_eq!(
+            normalize_timestamp("2026-10-05T10:30"),
+            "2026-10-05T10:30:00Z"
+        );
+        assert_eq!(
+            normalize_timestamp("2026-10-05T10:30:00Z"),
+            "2026-10-05T10:30:00Z"
+        );
+        assert_eq!(normalize_timestamp("20261005"), "2026-10-05T00:00:00Z");
+        assert_eq!(
+            normalize_timestamp("20261005T16h00"),
+            "2026-10-05T16:00:00Z"
+        );
+        assert_eq!(
+            normalize_timestamp("20261005T16h00m"),
+            "2026-10-05T16:00:00Z"
+        );
+        assert_eq!(
+            normalize_timestamp("20261005T16h00m00"),
+            "2026-10-05T16:00:00Z"
+        );
+        assert_eq!(
+            normalize_timestamp("20261005T160000"),
+            "2026-10-05T16:00:00Z"
+        );
     }
 
     #[test]

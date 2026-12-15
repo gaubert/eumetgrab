@@ -17,3 +17,7 @@ svg = "image/svg+xml"
 [wps]
 url = "https://view.eumetsat.int/geoserver/wps"
 timeout_seconds = 1800
+
+[download]
+max_retries = 3
+backoff_increment_seconds = 10

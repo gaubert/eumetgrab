@@ -39,6 +39,16 @@ getcapabilities_cache_dir = "/tmp/eumetgrab"
 
 Set `enable_getcapabilities_cache = false` to force a fresh capabilities request every time. The cache directory defaults to the platform temporary directory followed by `eumetgrab` when omitted.
 
+Download retries are configured separately:
+
+```toml
+[download]
+max_retries = 3
+backoff_increment_seconds = 10
+```
+
+After the first failure, retries wait 10 seconds, then 20 seconds, then 30 seconds. Set `max_retries = 0` to disable retries.
+
 Use `--config PATH` to select another configuration file.
 
 ## Usage
@@ -49,7 +59,7 @@ cargo run -- download --layers msg_fes:h60b
 
 With no additional options, the latest available image is downloaded as a 1024×768 PNG to `./eumetview-images`.
 
-The request can be customized with `--size`, `--bbox`, `--output-dir`, `--driving-layer`, and `--format`. To download every available image in a period, provide both `--start` and `--end`:
+The request can be customized with `--size`, `--bbox`, `--output-dir`, `--driving-layer`, and `--format`. To download every available image from a start time through the present, provide `--start`; provide `--end` as well to use an explicit end time:
 
 ```console
 cargo run -- download \
@@ -57,6 +67,8 @@ cargo run -- download \
   --start 2026-12-15T10:00:00Z \
   --end 2026-12-15T12:00:00Z
 ```
+
+With only `--start`, the current UTC time is used as the end of the range. `--end` without `--start` is rejected.
 
 The driving layer's WMS increment determines the timestamps requested. The default configured formats and OGC MIME types are:
 
@@ -84,6 +96,8 @@ Layers are comma-separated and listed from top to bottom; the first layer is ren
 The bounding box uses WMS order: `MINX,MINY,MAXX,MAXY` in decimal degrees.
 The driving layer determines the available timestamps and therefore the number of images downloaded. If omitted, the first layer is used. Its temporal increment is discovered from the service and displayed in both human-readable and ISO 8601 form, for example `every 10 min (PT10M)`.
 Downloaded images are saved in the directory given by `--output-dir`; the default `eumetview-images/` directory is ignored by Git.
+
+Downloads display a progress bar with transferred bytes and ETA when the server provides a response size. If the size is unknown, the CLI displays an indeterminate spinner instead. The completed transfer reports its average download rate.
 
 For a native-resolution product, use `--full-res`. WPS downloads operate on one layer at a time, so exactly one layer must be provided. The WPS service returns a ZIP containing the native-resolution product and an SLD file; `--size` and `--bbox` do not apply in this mode:
 
