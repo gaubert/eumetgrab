@@ -87,16 +87,16 @@ fn download(config: &config::Config, config_path: &PathBuf, args: DownloadArgs) 
     if args.start.is_some() || args.end.is_some() { return Err("period downloads are not implemented yet; omit --start and --end to download the latest image".into()); }
     let size = parse_size(&args.size)?;
     let bbox = parse_bbox(&args.bbox)?;
+    let ogc_format = config.wms.formats.get(&args.format)
+        .ok_or_else(|| format!("format '{}' is not configured; add it under [wms.formats] in {}", args.format, config_path.display()))?;
+    if !args.format.chars().all(|character| character.is_ascii_alphanumeric() || character == '-' || character == '_') {
+        return Err("image format names may contain only ASCII letters, numbers, '-' and '_'".into());
+    }
     info!("loading WMS capabilities from {}", config.wms.get_capabilities_url);
     let capabilities = wms::get_capabilities(&config.wms.get_capabilities_url, &config.wms.version)?;
     let driving_info = capabilities.layers.iter().find(|layer| layer.name == driving)
         .ok_or_else(|| format!("driving layer '{driving}' was not found in capabilities"))?;
     let time = latest_time(driving_info.time_extent.as_deref().ok_or("driving layer has no time dimension")?);
-    let ogc_format = config.wms.formats.get(&args.format)
-        .ok_or_else(|| format!("unsupported image format '{}'; configured formats: {}", args.format, config.wms.formats.keys().cloned().collect::<Vec<_>>().join(", ")))?;
-    if !args.format.chars().all(|character| character.is_ascii_alphanumeric() || character == '-' || character == '_') {
-        return Err("image format names may contain only ASCII letters, numbers, '-' and '_'".into());
-    }
     info!("driving layer: {driving}");
     info!("selected timestamp: {time}");
     info!("layers, top to bottom: {}", args.layers.join(", "));
