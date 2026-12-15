@@ -1,0 +1,82 @@
+use crate::wms::LayerInfo;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+
+pub fn print_capabilities_table(layers: &[LayerInfo]) {
+    let raw_rows: Vec<[String; 4]> = layers.iter().map(|layer| {
+        let increment = layer.time_extent.as_deref()
+            .and_then(|extent| extent.split('/').nth(2))
+            .map(|value| format!("every {} ({value})", human_increment(value)))
+            .unwrap_or_else(|| "—".into());
+        [
+            layer.name.clone(),
+            layer.title.clone(),
+            compact_time_range(layer.time_extent.as_deref().unwrap_or("static")),
+            increment,
+        ]
+    }).collect();
+    let widths = table_widths(&raw_rows);
+    let rows: Vec<[String; 4]> = raw_rows.iter().map(|row| [
+        fit_cell(&row[0], widths[0]),
+        fit_cell(&row[1], widths[1]),
+        fit_cell(&row[2], widths[2]),
+        fit_cell(&row[3], widths[3]),
+    ]).collect();
+    let headers = ["Layer", "Title", "Time range", "Increment"].map(str::to_owned);
+    let segments = widths.iter().map(|width| "─".repeat(width + 2)).collect::<Vec<_>>();
+    println!("┌{}┐", segments.join("┬"));
+    print_table_row(&headers, &widths);
+    println!("├{}┤", segments.join("┼"));
+    for row in rows { print_table_row(&row, &widths); }
+    println!("└{}┘", segments.join("┴"));
+}
+
+fn table_widths(rows: &[[String; 4]]) -> Vec<usize> {
+    let terminal_width = terminal_size::terminal_size()
+        .map(|(terminal_size::Width(width), _)| width as usize)
+        .or_else(|| std::env::var("COLUMNS").ok().and_then(|value| value.parse().ok()))
+        .unwrap_or(120);
+    let available = terminal_width.saturating_sub(13).max(4);
+    let layer = rows.iter().map(|row| UnicodeWidthStr::width(row[0].as_str())).max().unwrap_or(5);
+    let time = rows.iter().map(|row| UnicodeWidthStr::width(row[2].as_str())).max().unwrap_or(10);
+    let increment = rows.iter().map(|row| UnicodeWidthStr::width(row[3].as_str())).max().unwrap_or(10);
+    let title = available.saturating_sub(layer + time + increment).max(10);
+    vec![layer, title, time, increment]
+}
+
+fn print_table_row(row: &[String; 4], widths: &[usize]) {
+    println!("│ {} │", (0..4).map(|column| {
+        let padding = widths[column].saturating_sub(UnicodeWidthStr::width(row[column].as_str()));
+        format!("{}{}", row[column], " ".repeat(padding))
+    }).collect::<Vec<_>>().join(" │ "));
+}
+
+fn fit_cell(value: &str, max_width: usize) -> String {
+    if UnicodeWidthStr::width(value) <= max_width { return value.to_owned(); }
+    let mut result = String::new();
+    let mut width = 0;
+    for character in value.chars() {
+        let character_width = UnicodeWidthChar::width(character).unwrap_or(0);
+        if width + character_width + 1 > max_width { break; }
+        result.push(character);
+        width += character_width;
+    }
+    result.push('…');
+    result
+}
+
+fn human_increment(value: &str) -> String {
+    let value = value.strip_prefix("PT").or_else(|| value.strip_prefix("P")).unwrap_or(value);
+    let mut result = String::new();
+    for character in value.chars() {
+        match character { 'H' => result.push_str(" h "), 'M' => result.push_str(" min "), 'S' => result.push_str(" s "), 'D' => result.push_str(" d "), _ => result.push(character) }
+    }
+    result.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn compact_time_range(value: &str) -> String {
+    let parts: Vec<_> = value.split('/').collect();
+    if parts.len() != 3 { return value.to_owned(); }
+    format!("{} → {}", compact_time(parts[0]), compact_time(parts[1]))
+}
+
+fn compact_time(value: &str) -> String { value.replace('T', " ").replace(".000Z", "Z") }
