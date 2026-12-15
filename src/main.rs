@@ -34,9 +34,9 @@ struct DownloadArgs {
     /// Layer whose timestamps drive the download. Defaults to the first layer.
     #[arg(long)]
     driving_layer: Option<String>,
-    /// Optional beginning of a requested period. Without a period, download the latest image.
+    /// Beginning of the requested period. Omit with --end to download the latest image.
     #[arg(long)] start: Option<String>,
-    /// Optional end of a requested period. Without a period, download the latest image.
+    /// End of the requested period. Omit with --start to download the latest image.
     #[arg(long)] end: Option<String>,
     /// Image dimensions, for example 1920x1080.
     #[arg(long, default_value = "1024x768")] size: String,
@@ -94,7 +94,7 @@ fn download(config: &config::Config, config_path: &PathBuf, args: DownloadArgs) 
     if args.layers.is_empty() { return Err("at least one layer is required".into()); }
     let driving = args.driving_layer.as_deref().unwrap_or(&args.layers[0]);
     if !args.layers.iter().any(|layer| layer == driving) { return Err(format!("driving layer '{driving}' must be included in --layers").into()); }
-    if args.start.is_some() || args.end.is_some() { return Err("period downloads are not implemented yet; omit --start and --end to download the latest image".into()); }
+    if args.start.is_some() != args.end.is_some() { return Err("--start and --end must be provided together".into()); }
     let size = parse_size(&args.size)?;
     let bbox = parse_bbox(&args.bbox)?;
     let ogc_format = config.wms.formats.get(&args.format)
@@ -106,19 +106,27 @@ fn download(config: &config::Config, config_path: &PathBuf, args: DownloadArgs) 
     let capabilities = wms::get_capabilities(&config.wms.get_capabilities_url, &config.wms.version)?;
     let driving_info = capabilities.layers.iter().find(|layer| layer.name == driving)
         .ok_or_else(|| format!("driving layer '{driving}' was not found in capabilities"))?;
-    let time = latest_time(driving_info.time_extent.as_deref().ok_or("driving layer has no time dimension")?);
+    let extent = driving_info.time_extent.as_deref().ok_or("driving layer has no time dimension")?;
+    let timestamps = match (args.start.as_deref(), args.end.as_deref()) {
+        (Some(start), Some(end)) => wms::timestamps_for_extent(extent, start, end)?,
+        (None, None) => vec![latest_time(extent)],
+        _ => unreachable!(),
+    };
+    if timestamps.is_empty() { return Err("no images are available for the requested period".into()); }
     info!("driving layer: {driving}");
-    info!("selected timestamp: {time}");
+    info!("selected {} timestamp(s)", timestamps.len());
     info!("layers, top to bottom: {}", args.layers.join(", "));
     info!("request size: {}x{}; bbox: {}; format: {} ({})", size[0], size[1], args.bbox, args.format, ogc_format);
     info!("using configuration: {}", config_path.display());
     std::fs::create_dir_all(&args.output_dir)?;
     info!("created or verified output directory: {}", args.output_dir.display());
-    let filename = format!("{}_{}.{}", safe_name(driving), time.replace([':', '.', '+'], "-"), args.format);
-    let output = args.output_dir.join(filename);
-    info!("requesting WMS GetMap image");
-    wms::download_map(&config.wms.get_map_url, &config.wms.version, &config.wms.crs, &args.layers, bbox, size, &time, ogc_format, &output)?;
-    info!("saved image to {}", output.display());
+    for (index, time) in timestamps.iter().enumerate() {
+        let filename = format!("{}_{}_{:05}.{}", safe_name(driving), time.replace([':', '.', '+'], "-"), index + 1, args.format);
+        let output = args.output_dir.join(filename);
+        info!("requesting image {}/{} at {time}", index + 1, timestamps.len());
+        wms::download_map(&config.wms.get_map_url, &config.wms.version, &config.wms.crs, &args.layers, bbox, size, time, ogc_format, &output)?;
+        info!("saved image to {}", output.display());
+    }
     Ok(())
 }
 

@@ -39,7 +39,16 @@ cargo run -- download --layers msg_fes:h60b
 
 With no additional options, the latest available image is downloaded as a 1024×768 PNG to `./eumetview-images`.
 
-The request can be customized with `--size`, `--bbox`, `--output-dir`, `--driving-layer`, and `--format`. The default configured formats and OGC MIME types are:
+The request can be customized with `--size`, `--bbox`, `--output-dir`, `--driving-layer`, and `--format`. To download every available image in a period, provide both `--start` and `--end`:
+
+```console
+cargo run -- download \
+  --layers msg_fes:h60b \
+  --start 2026-12-15T10:00:00Z \
+  --end 2026-12-15T12:00:00Z
+```
+
+The driving layer's WMS increment determines the timestamps requested. The default configured formats and OGC MIME types are:
 
 | CLI format | WMS `FORMAT` value |
 | --- | --- |
@@ -50,7 +59,6 @@ The request can be customized with `--size`, `--bbox`, `--output-dir`, `--drivin
 
 Formats are configuration-driven. To add another WMS format, add a key and MIME type under `[wms.formats]`; for example, `webp = "image/webp"`, then use `--format webp`.
 
-Period downloads using `--start` and `--end` are planned but not implemented yet.
 
 Inspect the configured service with:
 

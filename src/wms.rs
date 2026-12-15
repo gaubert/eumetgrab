@@ -1,3 +1,4 @@
+use chrono::{DateTime, Duration, FixedOffset, SecondsFormat};
 use reqwest::blocking::Client;
 use roxmltree::Document;
 use serde::Serialize;
@@ -78,6 +79,58 @@ pub fn download_map(
     let response = Client::new().get(url).query(&parameters).send()?.error_for_status()?;
     fs::write(output, response.bytes()?)?;
     Ok(())
+}
+
+pub fn timestamps_for_extent(extent: &str, start: &str, end: &str) -> Result<Vec<String>, Box<dyn Error>> {
+    let requested_start = parse_timestamp(start)?;
+    let requested_end = parse_timestamp(end)?;
+    if requested_start > requested_end { return Err("--start must not be later than --end".into()); }
+    if !extent.contains('/') {
+        let mut timestamps = extent.split(',').map(str::trim)
+            .filter_map(|value| parse_timestamp(value).ok().map(|timestamp| (timestamp, value.to_owned())))
+            .filter(|(timestamp, _)| *timestamp >= requested_start && *timestamp <= requested_end)
+            .collect::<Vec<_>>();
+        timestamps.sort_by_key(|(timestamp, _)| *timestamp);
+        return Ok(timestamps.into_iter().map(|(_, value)| value).collect());
+    }
+    let parts: Vec<_> = extent.split('/').collect();
+    if parts.len() != 3 { return Err(format!("unsupported WMS time extent: {extent}").into()); }
+    let mut current = parse_timestamp(parts[0])?;
+    let available_end = parse_timestamp(parts[1])?;
+    let step = parse_iso_duration(parts[2])?;
+    if step <= Duration::zero() { return Err("WMS time increment must be positive".into()); }
+    let end = requested_end.min(available_end);
+    let mut timestamps = Vec::new();
+    while current <= end {
+        if current >= requested_start { timestamps.push(current.to_rfc3339_opts(SecondsFormat::Millis, true)); }
+        current += step;
+    }
+    Ok(timestamps)
+}
+
+fn parse_timestamp(value: &str) -> Result<DateTime<FixedOffset>, Box<dyn Error>> { Ok(DateTime::parse_from_rfc3339(value)?) }
+
+fn parse_iso_duration(value: &str) -> Result<Duration, Box<dyn Error>> {
+    let value = value.strip_prefix('P').ok_or("WMS time increment must be an ISO 8601 duration")?;
+    let mut in_time = false;
+    let mut number = String::new();
+    let mut duration = Duration::zero();
+    for character in value.chars() {
+        if character == 'T' { in_time = true; continue; }
+        if character.is_ascii_digit() { number.push(character); continue; }
+        if number.is_empty() { return Err("invalid ISO 8601 duration".into()); }
+        let amount: i64 = number.parse()?;
+        duration = match (character, in_time) {
+            ('D', false) => duration + Duration::days(amount),
+            ('H', true) => duration + Duration::hours(amount),
+            ('M', true) => duration + Duration::minutes(amount),
+            ('S', true) => duration + Duration::seconds(amount),
+            _ => return Err(format!("unsupported ISO 8601 duration unit: {character}").into()),
+        };
+        number.clear();
+    }
+    if !number.is_empty() { return Err("invalid ISO 8601 duration".into()); }
+    Ok(duration)
 }
 
 fn direct_text<'a, 'input>(node: roxmltree::Node<'a, 'input>, tag: &str) -> Option<String> {
