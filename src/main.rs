@@ -76,20 +76,20 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn print_capabilities_table(layers: &[wms::LayerInfo]) {
+    let widths = table_widths();
     let rows: Vec<[String; 4]> = layers.iter().map(|layer| {
         let increment = layer.time_extent.as_deref()
             .and_then(|extent| extent.split('/').nth(2))
             .map(|value| format!("every {} ({value})", human_increment(value)))
             .unwrap_or_else(|| "—".into());
         [
-            fit_cell(&layer.name, 32),
-            fit_cell(&layer.title, 64),
-            fit_cell(&compact_time_range(layer.time_extent.as_deref().unwrap_or("static")), 44),
-            fit_cell(&increment, 24),
+            fit_cell(&layer.name, widths[0]),
+            fit_cell(&layer.title, widths[1]),
+            fit_cell(&compact_time_range(layer.time_extent.as_deref().unwrap_or("static")), widths[2]),
+            fit_cell(&increment, widths[3]),
         ]
     }).collect();
     let headers = ["Layer", "Title", "Time range", "Increment"].map(str::to_owned);
-    let widths = vec![32, 64, 44, 24];
     let segments = widths.iter().map(|width| "─".repeat(width + 2)).collect::<Vec<_>>();
     let top = segments.join("─┬─");
     let middle = segments.join("─┼─");
@@ -99,6 +99,20 @@ fn print_capabilities_table(layers: &[wms::LayerInfo]) {
     println!("├─{}─┤", middle);
     for row in rows { print_table_row(&row, &widths); }
     println!("└─{}─┘", bottom);
+}
+
+fn table_widths() -> Vec<usize> {
+    let terminal_width = std::env::var("COLUMNS")
+        .ok()
+        .and_then(|value| value.parse::<usize>().ok())
+        .unwrap_or(120)
+        .max(70);
+    let available = terminal_width.saturating_sub(13);
+    let layer = (available * 20 / 100).clamp(14, 32);
+    let title = (available * 36 / 100).clamp(24, 64);
+    let time = (available * 26 / 100).clamp(18, 44);
+    let increment = available.saturating_sub(layer + title + time).max(12);
+    vec![layer, title, time, increment]
 }
 
 fn print_table_row(row: &[String; 4], widths: &[usize]) {
