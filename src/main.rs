@@ -6,7 +6,32 @@ mod wps;
 
 use clap::{Args, Parser, Subcommand};
 use log::info;
-use std::{path::PathBuf, thread, time::Duration};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+    thread,
+    time::Duration,
+};
+
+const METADATA_FILENAME: &str = ".download_db.metadata";
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+struct DownloadMetadata {
+    files: BTreeMap<String, FileMetadata>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct FileMetadata {
+    hash: String,
+    request: String,
+    #[serde(default)]
+    output: String,
+    #[serde(default)]
+    size: Option<u64>,
+}
 
 #[derive(Debug, Parser)]
 #[command(name = "eumetgrab", version, about = "Download imagery from EUMETView")]
@@ -166,7 +191,11 @@ fn download(
         return Err("--end requires --start".into());
     }
     let size = parse_size(&args.size)?;
-    let bbox = parse_bbox(&args.bbox)?;
+    let bbox = config
+        .bbox_regions
+        .get(&args.bbox.to_ascii_lowercase())
+        .copied()
+        .map_or_else(|| parse_bbox(&args.bbox), Ok)?;
     let ogc_format = config.wms.formats.get(&args.format).ok_or_else(|| {
         format!(
             "format '{}' is not configured; add it under [wms.formats] in {}",
@@ -249,6 +278,23 @@ fn download(
         "created or verified output directory: {}",
         args.output_dir.display()
     );
+    let metadata_dir = config
+        .download
+        .metadata_dir
+        .clone()
+        .unwrap_or_else(|| args.output_dir.clone());
+    fs::create_dir_all(&metadata_dir).map_err(|error| {
+        format!(
+            "could not create download metadata directory {}: {error}",
+            metadata_dir.display()
+        )
+    })?;
+    info!(
+        "using download metadata directory: {}",
+        metadata_dir.display()
+    );
+    let metadata_path = metadata_dir.join(METADATA_FILENAME);
+    let mut metadata = load_metadata(&metadata_path)?;
     let mut downloaded_count = 0;
     let mut existing_count = 0;
     for (index, time) in timestamps.iter().enumerate() {
@@ -256,21 +302,72 @@ fn download(
             format!(
                 "{}_{}_fullres.zip",
                 safe_name(driving),
-                time.replace([':', '.', '+'], "-")
+                filename_timestamp(time)
             )
         } else {
             format!(
                 "{}_{}.{}",
                 safe_name(driving),
-                time.replace([':', '.', '+'], "-"),
+                filename_timestamp(time),
                 args.format
             )
         };
         let output = args.output_dir.join(filename);
+        let request_key = request_key(
+            &args,
+            &config.wms.crs,
+            ogc_format,
+            driving,
+            time,
+            bbox,
+            size,
+        );
+        let request_hash = short_hash(&request_key);
+        let output = add_request_hash(output, &request_hash);
+        if let Some(filename) = output.file_name().and_then(|name| name.to_str()) {
+            if let Some(stored) = metadata.files.get(filename) {
+                if stored.hash != request_hash || stored.request != request_key {
+                    return Err(format!(
+                        "request hash collision for {}; metadata describes a different request",
+                        output.display()
+                    )
+                    .into());
+                }
+            }
+        }
         if output.exists() && !args.force {
-            existing_count += 1;
-            info!("skipping existing image: {}", output.display());
-            continue;
+            let current_size = fs::metadata(&output)?.len();
+            let size_matches = metadata
+                .files
+                .get(
+                    output
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .unwrap_or_default(),
+                )
+                .and_then(|entry| entry.size)
+                .is_some_and(|size| size == current_size);
+            if size_matches {
+                existing_count += 1;
+                info!("skipping existing image: {}", output.display());
+                register_metadata(&mut metadata, &output, &request_hash, &request_key);
+                save_metadata(&metadata_path, &mut metadata)?;
+                continue;
+            }
+            info!(
+                "existing image has changed size; redownloading: {}",
+                output.display()
+            );
+        }
+        if output.exists() && args.force {
+            if let Some(filename) = output.file_name().and_then(|name| name.to_str()) {
+                if !metadata.files.contains_key(filename) {
+                    info!(
+                        "overwriting existing image without metadata: {}",
+                        output.display()
+                    );
+                }
+            }
         }
         info!(
             "requesting image {}/{} at {time}",
@@ -304,6 +401,8 @@ fn download(
             })?;
         }
         info!("saved image to {}", output.display());
+        register_metadata(&mut metadata, &output, &request_hash, &request_key);
+        save_metadata(&metadata_path, &mut metadata)?;
         downloaded_count += 1;
     }
     info!(
@@ -361,6 +460,116 @@ fn latest_time(extent: &str) -> String {
 fn current_time() -> String {
     chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now())
         .to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+}
+
+fn filename_timestamp(value: &str) -> String {
+    chrono::DateTime::parse_from_rfc3339(value)
+        .map(|timestamp| {
+            timestamp
+                .with_timezone(&chrono::Utc)
+                .format("%Y%m%dT%H%M%SZ")
+                .to_string()
+        })
+        .unwrap_or_else(|_| value.replace(['-', ':', '.', '+'], ""))
+}
+
+fn request_key(
+    args: &DownloadArgs,
+    crs: &str,
+    format: &str,
+    driving: &str,
+    time: &str,
+    bbox: [f64; 4],
+    size: [u32; 2],
+) -> String {
+    let mode = if args.full_res { "full-res" } else { "wms" };
+    format!(
+        "mode={mode}\nlayers={}\ndriving={driving}\ntime={time}\nbbox={:.12},{:.12},{:.12},{:.12}\nsize={}x{}\nformat={format}\ncrs={crs}\n",
+        args.layers.join(","),
+        bbox[0],
+        bbox[1],
+        bbox[2],
+        bbox[3],
+        size[0],
+        size[1]
+    )
+}
+
+fn short_hash(value: &str) -> String {
+    let digest = Sha256::digest(value.as_bytes());
+    digest[..8]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+fn add_request_hash(path: PathBuf, hash: &str) -> PathBuf {
+    let extension = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or_default();
+    let stem = path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or_default();
+    path.with_file_name(format!("{stem}_{hash}.{extension}"))
+}
+
+fn load_metadata(path: &Path) -> Result<DownloadMetadata, Box<dyn std::error::Error>> {
+    if !path.exists() {
+        return Ok(DownloadMetadata::default());
+    }
+    let text = fs::read_to_string(path).map_err(|error| {
+        format!(
+            "could not open download metadata file {}: {error}",
+            path.display()
+        )
+    })?;
+    serde_json::from_str(&text).map_err(|error| {
+        format!(
+            "could not parse download metadata file {}: {error}",
+            path.display()
+        )
+        .into()
+    })
+}
+
+fn register_metadata(metadata: &mut DownloadMetadata, output: &Path, hash: &str, request: &str) {
+    if let Some(filename) = output.file_name().and_then(|name| name.to_str()) {
+        metadata.files.insert(
+            filename.to_owned(),
+            FileMetadata {
+                hash: hash.to_owned(),
+                request: request.to_owned(),
+                output: output.to_string_lossy().into_owned(),
+                size: fs::metadata(output).ok().map(|metadata| metadata.len()),
+            },
+        );
+    }
+}
+
+fn save_metadata(
+    path: &Path,
+    metadata: &mut DownloadMetadata,
+) -> Result<(), Box<dyn std::error::Error>> {
+    if let Some(directory) = path.parent() {
+        metadata.files.retain(|filename, entry| {
+            let output = if entry.output.is_empty() {
+                directory.join(filename)
+            } else {
+                PathBuf::from(&entry.output)
+            };
+            output.is_file()
+        });
+    }
+    let text = serde_json::to_string_pretty(metadata)?;
+    fs::write(path, text).map_err(|error| {
+        format!(
+            "could not create or update download metadata file {}: {error}",
+            path.display()
+        )
+    })?;
+    Ok(())
 }
 
 fn safe_name(value: &str) -> String {
@@ -443,6 +652,23 @@ mod tests {
     }
 
     #[test]
+    fn formats_filename_timestamp_as_compact_utc() {
+        assert_eq!(
+            filename_timestamp("2026-12-15T16:00:00Z"),
+            "20261215T160000Z"
+        );
+        assert_eq!(
+            filename_timestamp("2026-12-15T17:00:00+01:00"),
+            "20261215T160000Z"
+        );
+    }
+
+    #[test]
+    fn request_hash_is_16_characters() {
+        assert_eq!(short_hash("request").len(), 16);
+    }
+
+    #[test]
     fn creates_safe_output_names() {
         assert_eq!(safe_name("msg_fes:h60b"), "msg_fes_h60b");
     }
@@ -452,6 +678,7 @@ mod tests {
         let config = config::DownloadConfig {
             max_retries: 2,
             backoff_increment_seconds: 0,
+            metadata_dir: None,
         };
         let mut attempts = 0;
         let result = retry_download(&config, &PathBuf::from("image.png"), || {

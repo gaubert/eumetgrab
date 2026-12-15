@@ -12,6 +12,8 @@ pub struct Config {
     pub wps: WpsConfig,
     #[serde(default = "default_download_config")]
     pub download: DownloadConfig,
+    #[serde(default = "default_bbox_regions")]
+    pub bbox_regions: BTreeMap<String, [f64; 4]>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -45,6 +47,8 @@ pub struct DownloadConfig {
     pub max_retries: u32,
     #[serde(default = "default_backoff_increment_seconds")]
     pub backoff_increment_seconds: u64,
+    #[serde(default)]
+    pub metadata_dir: Option<PathBuf>,
 }
 
 fn default_version() -> String {
@@ -81,7 +85,42 @@ fn default_download_config() -> DownloadConfig {
     DownloadConfig {
         max_retries: default_max_retries(),
         backoff_increment_seconds: default_backoff_increment_seconds(),
+        metadata_dir: None,
     }
+}
+fn default_bbox_regions() -> BTreeMap<String, [f64; 4]> {
+    BTreeMap::from([
+        ("austria".into(), [9.5, 46.3, 17.2, 49.1]),
+        ("belgium".into(), [2.5, 49.4, 6.4, 51.6]),
+        ("bulgaria".into(), [22.3, 41.2, 28.6, 44.3]),
+        ("croatia".into(), [13.4, 42.4, 19.5, 46.6]),
+        ("czech_republic".into(), [12.1, 48.5, 18.9, 51.1]),
+        ("denmark".into(), [8.0, 54.5, 15.2, 57.8]),
+        ("estonia".into(), [21.8, 57.5, 28.3, 59.7]),
+        ("finland".into(), [19.0, 59.5, 31.6, 70.1]),
+        ("france".into(), [-5.2, 41.3, 9.7, 51.1]),
+        ("germany".into(), [5.9, 47.2, 15.1, 55.1]),
+        ("greece".into(), [19.3, 34.8, 28.3, 41.8]),
+        ("hungary".into(), [16.1, 45.7, 22.9, 48.6]),
+        ("iceland".into(), [-24.6, 63.3, -13.4, 66.6]),
+        ("ireland".into(), [-10.7, 51.4, -5.4, 55.5]),
+        ("italy".into(), [6.6, 36.6, 18.6, 47.1]),
+        ("latvia".into(), [20.9, 55.7, 28.3, 58.1]),
+        ("lithuania".into(), [20.9, 53.9, 26.8, 56.5]),
+        ("luxembourg".into(), [5.7, 49.4, 6.6, 50.2]),
+        ("netherlands".into(), [3.3, 50.7, 7.3, 53.6]),
+        ("norway".into(), [4.5, 57.9, 31.1, 71.2]),
+        ("poland".into(), [14.1, 49.0, 24.2, 54.9]),
+        ("portugal".into(), [-9.6, 36.8, -6.2, 42.2]),
+        ("romania".into(), [20.2, 43.6, 29.7, 48.3]),
+        ("slovakia".into(), [16.8, 47.7, 22.6, 49.6]),
+        ("slovenia".into(), [13.4, 45.4, 16.6, 46.9]),
+        ("spain".into(), [-9.3, 35.9, 3.3, 43.9]),
+        ("sweden".into(), [11.0, 55.3, 24.2, 69.1]),
+        ("switzerland".into(), [5.9, 45.8, 10.5, 47.9]),
+        ("turkiye".into(), [25.6, 35.8, 44.8, 42.1]),
+        ("united_kingdom".into(), [-8.7, 49.8, 1.8, 58.7]),
+    ])
 }
 fn default_formats() -> BTreeMap<String, String> {
     BTreeMap::from([
@@ -107,6 +146,7 @@ impl Default for Config {
             },
             wps: default_wps_config(),
             download: default_download_config(),
+            bbox_regions: default_bbox_regions(),
         }
     }
 }

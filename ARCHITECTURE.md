@@ -72,7 +72,10 @@ timeout_seconds = 1800
 [download]
 max_retries = 3
 backoff_increment_seconds = 10
+# metadata_dir = "/tmp/eumetgrab-download-metadata"
 ```
+
+`Config` also contains named `bbox_regions`, with approximate `[MINX, MINY, MAXX, MAXY]` WGS84 extents for the 30 EUMETSAT member states. `main.rs` resolves a case-insensitive region name before falling back to parsing a numeric WMS bbox.
 
 ### `wms.rs`
 
@@ -152,7 +155,7 @@ WMS GetMap requests include `tiled=true` and use the dedicated `/geoserver/wms` 
 
 1. Submit `gs:Download` with one layer, a CQL time filter, `image/tiff`, and the UI-compatible `compression=auto` parameter.
 2. Read the asynchronous `statusLocation` from the WPS response.
-3. Poll `GetExecutionStatus` until the process succeeds or fails.
+3. Poll `GetExecutionStatus` every five seconds until the process succeeds or fails, showing the latest execution status and a dynamic countdown to the next check.
 4. Read the result reference and request it with `filename` and `content-disposition=attachment` query parameters.
 5. Stream the ZIP to the output directory.
 
@@ -161,6 +164,8 @@ No `targetSizeX` or `targetSizeY` values are sent, which leaves the product at i
 The command-level retry wrapper applies to both WMS and WPS downloads. It makes `max_retries` additional attempts after the initial request and sleeps for `backoff_increment_seconds * retry_number` between attempts.
 
 The default output directory is `./eumetview-images/`, which is ignored by Git. Output filenames are deterministic and include the layer and timestamp; full-resolution WPS outputs additionally use the `fullres.zip` suffix.
+
+Each output also contains a 16-character SHA-256-derived request hash. The hidden `.download_db.metadata` file stores the canonical request parameters and recorded file size for all present outputs, allowing the downloader to detect an unlikely hash collision and verify an existing result before skipping it. Stale records are removed after each download operation.
 
 ## Portability and releases
 

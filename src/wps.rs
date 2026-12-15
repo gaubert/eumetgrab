@@ -1,9 +1,10 @@
 use crate::progress;
+use indicatif::ProgressBar;
 use reqwest::blocking::Client;
 use roxmltree::Document;
 use std::{error::Error, path::Path, thread, time::Duration};
 
-const POLL_INTERVAL: Duration = Duration::from_secs(2);
+const POLL_INTERVAL_SECONDS: u64 = 5;
 
 /// Download a native-resolution product through EUMETView's asynchronous WPS process.
 pub fn download_full_resolution(
@@ -89,6 +90,8 @@ fn poll_until_complete(
     timeout: Duration,
 ) -> Result<String, Box<dyn Error>> {
     let started = std::time::Instant::now();
+    let status_bar = ProgressBar::new_spinner();
+    status_bar.enable_steady_tick(Duration::from_millis(100));
     loop {
         if started.elapsed() > timeout {
             return Err("WPS request timed out while waiting for completion".into());
@@ -100,12 +103,14 @@ fn poll_until_complete(
             .find(|node| node.has_tag_name("ProcessFailed"))
         {
             let detail = failed.text().unwrap_or("unknown WPS failure").trim();
+            status_bar.finish_with_message(format!("current status: ProcessFailed - {detail}"));
             return Err(format!("WPS download failed: {detail}").into());
         }
         if document
             .descendants()
             .any(|node| node.has_tag_name("ProcessSucceeded"))
         {
+            status_bar.finish_with_message("current status: ProcessSucceeded - ready to download");
             let result = document
                 .descendants()
                 .find(|node| node.has_tag_name("Reference"))
@@ -113,7 +118,31 @@ fn poll_until_complete(
                 .ok_or("WPS succeeded but did not return a result URL")?;
             return Ok(result.to_owned());
         }
-        thread::sleep(POLL_INTERVAL);
+        let status = execution_status(&document);
+        for remaining in (1..=POLL_INTERVAL_SECONDS).rev() {
+            status_bar.set_message(format!(
+                "current status: {status} - next check in ({remaining}s)"
+            ));
+            thread::sleep(Duration::from_secs(1));
+        }
+    }
+}
+
+fn execution_status(document: &Document<'_>) -> String {
+    if let Some(started) = document
+        .descendants()
+        .find(|node| node.has_tag_name("ProcessStarted"))
+    {
+        let percent = started.attribute("percentCompleted").unwrap_or("?");
+        return format!("ProcessStarted {percent}% completed");
+    }
+    if document
+        .descendants()
+        .any(|node| node.has_tag_name("ProcessAccepted"))
+    {
+        "ProcessAccepted".into()
+    } else {
+        "ProcessAccepted".into()
     }
 }
 

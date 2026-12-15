@@ -45,9 +45,10 @@ Download retries are configured separately:
 [download]
 max_retries = 3
 backoff_increment_seconds = 10
+# metadata_dir = "/tmp/eumetgrab-download-metadata"
 ```
 
-After the first failure, retries wait 10 seconds, then 20 seconds, then 30 seconds. Set `max_retries = 0` to disable retries.
+After the first failure, retries wait 10 seconds, then 20 seconds, then 30 seconds. Set `max_retries = 0` to disable retries. The hidden `.download_db.metadata` file is stored in the output directory by default; set `metadata_dir` in the configuration file to store it elsewhere.
 
 Use `--config PATH` to select another configuration file.
 
@@ -94,10 +95,13 @@ Providing `--layers` prints a detailed view for each requested layer. The `capab
 
 Layers are comma-separated and listed from top to bottom; the first layer is rendered above the others.
 The bounding box uses WMS order: `MINX,MINY,MAXX,MAXY` in decimal degrees.
+Named configured regions can also be used with `--bbox`, for example `--bbox france` or `--bbox norway`. The default regions are approximate rectangular geographic extents for the 30 EUMETSAT member states; numeric bboxes remain supported.
 The driving layer determines the available timestamps and therefore the number of images downloaded. If omitted, the first layer is used. Its temporal increment is discovered from the service and displayed in both human-readable and ISO 8601 form, for example `every 10 min (PT10M)`.
 Downloaded images are saved in the directory given by `--output-dir`; the default `eumetview-images/` directory is ignored by Git.
 
 Downloads display a progress bar with transferred bytes and ETA when the server provides a response size. If the size is unknown, the CLI displays an indeterminate spinner instead. The completed transfer reports its average download rate.
+
+Output filenames include a 16-character request hash derived from the ordered layers, timestamp, bounding box, size, format, CRS, and download mode. The hidden `.download_db.metadata` file records those parameters for all present outputs; if a hash collision is detected, the command stops instead of overwriting the existing result. Stale records are cleaned after each download operation.
 
 For a native-resolution product, use `--full-res`. WPS downloads operate on one layer at a time, so exactly one layer must be provided. The WPS service returns a ZIP containing the native-resolution product and an SLD file; `--size` and `--bbox` do not apply in this mode:
 
@@ -108,7 +112,7 @@ cargo run -- download \
   --format geotiff
 ```
 
-The WPS URL and polling timeout are configured under `[wps]`. The configured `geotiff` MIME type (`image/geotiff`) is translated to the WPS value `image/tiff`, as required by EUMETView. Full-resolution downloads can be very large; `eumetgrab` submits the request asynchronously, polls its status, and then downloads the result URL with the generated filename and attachment disposition used by the EUMETView UI.
+The WPS URL and polling timeout are configured under `[wps]`. The configured `geotiff` MIME type (`image/geotiff`) is translated to the WPS value `image/tiff`, as required by EUMETView. Full-resolution downloads can be very large; `eumetgrab` submits the request asynchronously, displays the execution status with a five-second next-check countdown, and then downloads the result URL with the generated filename and attachment disposition used by the EUMETView UI. A matching existing result is reused when its recorded file size is unchanged; use `--force` to download it again.
 
 Run `cargo run -- --help`, `cargo run -- download --help`, or
 `cargo run -- get-capabilities --help` or `cargo run -- capabilities --help` for the complete CLI reference.
