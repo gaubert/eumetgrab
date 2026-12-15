@@ -47,7 +47,15 @@ get_capabilities_url = "https://view.eumetsat.int/geoserver/ows"
 get_map_url = "https://view.eumetsat.int/geoserver/ows"
 version = "1.3.0"
 crs = "EPSG:4326"
+
+[wms.formats]
+jpeg = "image/jpeg"
+geotiff = "image/geotiff"
+png = "image/png"
+svg = "image/svg+xml"
 ```
+
+The CLI exposes the format names `jpeg`, `geotiff`, `png`, and `svg`. The configured values are passed unchanged as the OGC WMS `FORMAT` parameter.
 
 ### `wms.rs`
 

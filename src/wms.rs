@@ -58,6 +58,7 @@ pub fn download_map(
     bbox: [f64; 4],
     size: [u32; 2],
     time: &str,
+    format: &str,
     output: &Path,
 ) -> Result<(), Box<dyn Error>> {
     let parameters = [
@@ -70,7 +71,7 @@ pub fn download_map(
         ("BBOX", format!("{},{},{},{}", bbox[0], bbox[1], bbox[2], bbox[3])),
         ("WIDTH", size[0].to_string()),
         ("HEIGHT", size[1].to_string()),
-        ("FORMAT", "image/png".to_owned()),
+        ("FORMAT", format.to_owned()),
         ("TRANSPARENT", "TRUE".to_owned()),
         ("TIME", time.to_owned()),
     ];

@@ -41,8 +41,11 @@ struct DownloadArgs {
     #[arg(long, default_value = "1024x768")] size: String,
     /// WMS bounding box: MINX,MINY,MAXX,MAXY.
     #[arg(long, default_value = "-180,-90,180,90")] bbox: String,
-    /// Output directory for downloaded PNG images.
+    /// Output directory for downloaded images.
     #[arg(long, default_value = "./eumetview-images")] output_dir: PathBuf,
+    /// Image format. Supported values are jpeg, geotiff, png, and svg.
+    #[arg(long, default_value = "png", value_parser = ["jpeg", "geotiff", "png", "svg"])]
+    format: String,
 }
 
 #[derive(Debug, Args)]
@@ -89,17 +92,19 @@ fn download(config: &config::Config, config_path: &PathBuf, args: DownloadArgs) 
     let driving_info = capabilities.layers.iter().find(|layer| layer.name == driving)
         .ok_or_else(|| format!("driving layer '{driving}' was not found in capabilities"))?;
     let time = latest_time(driving_info.time_extent.as_deref().ok_or("driving layer has no time dimension")?);
+    let ogc_format = config.wms.formats.ogc_mime_type(&args.format)
+        .ok_or_else(|| format!("unsupported image format '{}'; use jpeg, geotiff, png, or svg", args.format))?;
     info!("driving layer: {driving}");
     info!("selected timestamp: {time}");
     info!("layers, top to bottom: {}", args.layers.join(", "));
-    info!("request size: {}x{}; bbox: {}", size[0], size[1], args.bbox);
+    info!("request size: {}x{}; bbox: {}; format: {} ({})", size[0], size[1], args.bbox, args.format, ogc_format);
     info!("using configuration: {}", config_path.display());
     std::fs::create_dir_all(&args.output_dir)?;
     info!("created or verified output directory: {}", args.output_dir.display());
-    let filename = format!("{}_{}.png", safe_name(driving), time.replace([':', '.', '+'], "-"));
+    let filename = format!("{}_{}.{}", safe_name(driving), time.replace([':', '.', '+'], "-"), args.format);
     let output = args.output_dir.join(filename);
     info!("requesting WMS GetMap image");
-    wms::download_map(&config.wms.get_map_url, &config.wms.version, &config.wms.crs, &args.layers, bbox, size, &time, &output)?;
+    wms::download_map(&config.wms.get_map_url, &config.wms.version, &config.wms.crs, &args.layers, bbox, size, &time, ogc_format, &output)?;
     info!("saved image to {}", output.display());
     Ok(())
 }

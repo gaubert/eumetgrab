@@ -19,6 +19,12 @@ get_capabilities_url = "https://example.invalid/wms"
 get_map_url = "https://example.invalid/wms"
 version = "1.3.0"
 crs = "EPSG:4326"
+
+[wms.formats]
+jpeg = "image/jpeg"
+geotiff = "image/geotiff"
+png = "image/png"
+svg = "image/svg+xml"
 ```
 
 The default public endpoint is `https://view.eumetsat.int/geoserver/ows`; a ready-to-copy version is in [`config.example.toml`](config.example.toml).
@@ -33,7 +39,16 @@ cargo run -- download --layers msg_fes:h60b
 
 With no additional options, the latest available image is downloaded as a 1024×768 PNG to `./eumetview-images`.
 
-The request can be customized with `--size`, `--bbox`, `--output-dir`, and `--driving-layer`. Period downloads using `--start` and `--end` are planned but not implemented yet.
+The request can be customized with `--size`, `--bbox`, `--output-dir`, `--driving-layer`, and `--format`. Supported formats and their default OGC MIME types are:
+
+| CLI format | WMS `FORMAT` value |
+| --- | --- |
+| `jpeg` | `image/jpeg` |
+| `geotiff` | `image/geotiff` |
+| `png` | `image/png` |
+| `svg` | `image/svg+xml` |
+
+Period downloads using `--start` and `--end` are planned but not implemented yet.
 
 Inspect the configured service with:
 
