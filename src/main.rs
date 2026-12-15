@@ -61,7 +61,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             if config.wms.get_capabilities_url.is_empty() { return Err(format!("set wms.get_capabilities_url in {}", path.display()).into()); }
             let layers = wms::get_capabilities(&config.wms.get_capabilities_url, &config.wms.version)?;
             if args.format == "json" { println!("{}", serde_json::to_string_pretty(&layers)?); }
-            else { for layer in layers { println!("{}\t{}\t{}", layer.name, layer.title, layer.time_extent.unwrap_or_else(|| "static".into())); } }
+            else { print_capabilities_table(&layers); }
         },
         Command::Download(args) => {
             let driving = args.driving_layer.as_deref().unwrap_or(args.layers.first().map(String::as_str).unwrap_or(""));
@@ -72,4 +72,40 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     Ok(())
+}
+
+fn print_capabilities_table(layers: &[wms::LayerInfo]) {
+    let rows: Vec<[String; 4]> = layers.iter().map(|layer| {
+        let increment = layer.time_extent.as_deref()
+            .and_then(|extent| extent.split('/').nth(2))
+            .map(|value| format!("every {} ({value})", human_increment(value)))
+            .unwrap_or_else(|| "—".into());
+        [
+            layer.name.clone(),
+            layer.title.clone(),
+            layer.time_extent.clone().unwrap_or_else(|| "static".into()),
+            increment,
+        ]
+    }).collect();
+    let headers = ["Layer", "Title", "Time range", "Increment"];
+    let widths = (0..4).map(|column| {
+        std::iter::once(headers[column].len())
+            .chain(rows.iter().map(|row| row[column].len()))
+            .max().unwrap_or(0)
+    }).collect::<Vec<_>>();
+    let separator = widths.iter().map(|width| "─".repeat(width + 2)).collect::<Vec<_>>().join("─┼─");
+    println!("┌─{}─┐", separator);
+    print_table_row(&headers.map(str::to_owned), &widths);
+    println!("├─{}─┤", separator);
+    for row in rows { print_table_row(&row, &widths); }
+    println!("└─{}─┘", separator);
+}
+
+fn print_table_row(row: &[String; 4], widths: &[usize]) {
+    println!("│ {} │", (0..4).map(|column| format!("{:<width$}", row[column], width = widths[column])).collect::<Vec<_>>().join(" │ "));
+}
+
+fn human_increment(value: &str) -> String {
+    let value = value.strip_prefix("PT").or_else(|| value.strip_prefix("P")).unwrap_or(value);
+    value.replace('H', " hours").replace('M', " min").replace('S', " sec").replace('D', " days")
 }
