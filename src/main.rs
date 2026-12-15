@@ -120,10 +120,50 @@ fn safe_name(value: &str) -> String { value.chars().map(|character| if character
 
 fn parse_size(value: &str) -> Result<[u32; 2], Box<dyn std::error::Error>> {
     let (width, height) = value.split_once('x').ok_or("size must be WIDTHxHEIGHT")?;
-    Ok([width.parse()?, height.parse()?])
+    let size = [width.parse()?, height.parse()?];
+    if size.contains(&0) { return Err("image dimensions must be greater than zero".into()); }
+    Ok(size)
 }
 
 fn parse_bbox(value: &str) -> Result<[f64; 4], Box<dyn std::error::Error>> {
     let values = value.split(',').map(str::trim).map(str::parse::<f64>).collect::<Result<Vec<_>, _>>()?;
     values.try_into().map_err(|_| "bbox must contain MINX,MINY,MAXX,MAXY".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_image_size() {
+        assert_eq!(parse_size("1920x1080").unwrap(), [1920, 1080]);
+    }
+
+    #[test]
+    fn rejects_malformed_image_size() {
+        assert!(parse_size("1920").is_err());
+        assert!(parse_size("0x1080").is_err());
+    }
+
+    #[test]
+    fn parses_wms_bbox() {
+        assert_eq!(parse_bbox("-10,35,30,60").unwrap(), [-10.0, 35.0, 30.0, 60.0]);
+    }
+
+    #[test]
+    fn rejects_malformed_wms_bbox() {
+        assert!(parse_bbox("-10,35,30").is_err());
+        assert!(parse_bbox("west,south,east,north").is_err());
+    }
+
+    #[test]
+    fn selects_latest_time_from_wms_extent() {
+        assert_eq!(latest_time("2020-01-01T00:00:00Z/2026-01-01T00:00:00Z/PT15M"), "2026-01-01T00:00:00Z");
+        assert_eq!(latest_time("2025-01-01T00:00:00Z,2025-01-01T00:15:00Z"), "2025-01-01T00:15:00Z");
+    }
+
+    #[test]
+    fn creates_safe_output_names() {
+        assert_eq!(safe_name("msg_fes:h60b"), "msg_fes_h60b");
+    }
 }

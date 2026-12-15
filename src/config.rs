@@ -51,3 +51,17 @@ fn default_path() -> Result<PathBuf, ConfigError> { dirs::config_dir().map(|p| p
 pub enum ConfigError { NoConfigDirectory, CreateDirectory(io::Error), Read(io::Error), Write(io::Error), Parse(toml::de::Error), Serialize(toml::ser::Error) }
 impl std::fmt::Display for ConfigError { fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { match self { Self::NoConfigDirectory => write!(f, "could not determine user config directory"), Self::CreateDirectory(e) => write!(f, "could not create config directory: {e}"), Self::Read(e) => write!(f, "could not read config: {e}"), Self::Write(e) => write!(f, "could not write config: {e}"), Self::Parse(e) => write!(f, "could not parse config: {e}"), Self::Serialize(e) => write!(f, "could not serialize config: {e}") } } }
 impl std::error::Error for ConfigError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_formats_use_ogc_mime_types() {
+        let formats = default_formats();
+        assert_eq!(formats.get("jpeg"), Some(&"image/jpeg".to_owned()));
+        assert_eq!(formats.get("geotiff"), Some(&"image/geotiff".to_owned()));
+        assert_eq!(formats.get("png"), Some(&"image/png".to_owned()));
+        assert_eq!(formats.get("svg"), Some(&"image/svg+xml".to_owned()));
+    }
+}

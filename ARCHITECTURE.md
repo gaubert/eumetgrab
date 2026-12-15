@@ -134,6 +134,8 @@ The release workflow in `.github/workflows/release.yml` builds:
 
 Release artifacts are packaged per operating system and architecture. Users download the artifact matching their platform and run the executable without installing Rust or OpenSSL.
 
+The CI workflow in `.github/workflows/ci.yml` runs the same `cargo test --locked` suite and release build on Ubuntu, macOS, and Windows for pushes to `main`, pull requests, and version tags.
+
 ## Extension points
 
 Future changes should preferably extend these boundaries:

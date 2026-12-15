@@ -79,3 +79,5 @@ Tagged releases build self-contained executables for:
 | macOS Apple Silicon | native arm64 binary |
 
 Download the artifact matching the operating system and CPU architecture, extract it, and run `eumetgrab` directly. No Rust installation or runtime libraries are required.
+
+Every push to `main`, pull request, and version tag runs the same Rust test suite and release build on Linux, macOS, and Windows through GitHub Actions.
