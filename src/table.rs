@@ -45,7 +45,8 @@ pub fn print_capabilities_table(layers: &[LayerInfo], projections: &[String], fo
     println!("├{}┤", segments.join("┼"));
     print_metadata_header("Formats", &widths);
     for (name, mime) in formats {
-        print_table_row(&[name.clone(), mime.clone(), String::new(), String::new()], &widths);
+        let format = fit_cell(&format!("{name} ({mime})"), widths[0]);
+        print_table_row(&[format, String::new(), String::new(), String::new()], &widths);
     }
     println!("└{}┘", segments.join("┴"));
 }
