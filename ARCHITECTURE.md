@@ -8,7 +8,7 @@
 
 The CLI has two subcommands:
 
-- `eumetgrab capabilities` queries WMS GetCapabilities and displays available layers.
+- `eumetgrab get-capabilities` queries WMS GetCapabilities and displays available layers. `capabilities` remains an alias.
 - `eumetgrab download` accepts the layer stack, driving layer, time range, image size, bounding box, and output directory.
 
 Layers are supplied in rendering order, from top to bottom. The driving layer defaults to the first layer and determines the timestamps to retrieve.

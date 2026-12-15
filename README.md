@@ -68,7 +68,7 @@ The driving layer determines the available timestamps and therefore the number o
 Downloaded images are saved in the directory given by `--output-dir`; the default `eumetview-images/` directory is ignored by Git.
 
 Run `cargo run -- --help`, `cargo run -- download --help`, or
-`cargo run -- capabilities --help` for the complete CLI reference.
+`cargo run -- get-capabilities --help` or `cargo run -- capabilities --help` for the complete CLI reference.
 
 ## Portable executables
 
