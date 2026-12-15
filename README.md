@@ -4,12 +4,29 @@ Command-line Rust client for downloading images from EUMETView.
 
 ## Current status
 
-The initial CLI accepts the parameters needed to construct an EUMETView image request. The network download implementation will be added once the target EUMETView endpoint and authentication/request format are confirmed.
+The CLI structure and first-run configuration are in place. WMS capabilities and image download requests are the next implementation step.
+
+On the first run, `eumetgrab` creates a per-user configuration file:
+
+- Linux: `${XDG_CONFIG_HOME:-~/.config}/eumetgrab/config.toml`
+- Windows: `%APPDATA%\\eumetgrab\\config.toml`
+
+Fill in the WMS endpoints before using the service:
+
+```toml
+[wms]
+get_capabilities_url = "https://example.invalid/wms"
+get_map_url = "https://example.invalid/wms"
+version = "1.3.0"
+crs = "EPSG:4326"
+```
+
+Use `--config PATH` to select another configuration file.
 
 ## Usage
 
 ```console
-cargo run -- \
+ cargo run -- download \
   --layers base-map,roads,labels \
   --driving-layer roads \
   --start 2026-01-01T00:00:00Z \
@@ -19,7 +36,17 @@ cargo run -- \
   --output-dir ./images
 ```
 
+Inspect the configured service with:
+
+```console
+cargo run -- capabilities
+cargo run -- capabilities --format json
+```
+
 Layers are comma-separated and listed from top to bottom; the first layer is rendered above the others.
 The bounding box uses WMS order: `MINX,MINY,MAXX,MAXY` in decimal degrees.
 The driving layer determines the available timestamps and therefore the number of images downloaded. If omitted, the first layer is used. Its temporal increment is discovered from the service and displayed in both human-readable and ISO 8601 form, for example `every 10 min (PT10M)`.
 Downloaded images will be saved in the directory given by `--output-dir`.
+
+Run `cargo run -- --help`, `cargo run -- download --help`, or
+`cargo run -- capabilities --help` for the complete CLI reference.

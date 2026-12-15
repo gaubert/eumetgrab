@@ -1,119 +1,75 @@
-use clap::Parser;
-use std::str::FromStr;
+mod config;
+mod wms;
+
+use clap::{Args, Parser, Subcommand};
+use std::path::PathBuf;
 
 #[derive(Debug, Parser)]
 #[command(name = "eumetgrab", version, about = "Download imagery from EUMETView")]
+#[command(subcommand_required = true, arg_required_else_help = true)]
 struct Cli {
-    /// Comma-separated EUMETView layer identifiers, ordered from top to bottom.
-    #[arg(long, required = true, value_delimiter = ',', num_args = 1..)]
-    layers: Vec<String>,
+    /// Override the per-user configuration file.
+    #[arg(long, global = true)]
+    config: Option<PathBuf>,
+    #[command(subcommand)]
+    command: Command,
+}
 
-    /// Layer whose available timestamps determine the images to download.
-    /// Defaults to the first layer in --layers.
+#[derive(Debug, Subcommand)]
+enum Command {
+    /// Download images for all available times in a period.
+    Download(DownloadArgs),
+    /// Query and display WMS layer capabilities.
+    Capabilities(CapabilitiesArgs),
+}
+
+#[derive(Debug, Args)]
+struct DownloadArgs {
+    /// Layers ordered from top to bottom, separated by commas.
+    #[arg(long, value_delimiter = ',', num_args = 1..)]
+    layers: Vec<String>,
+    /// Layer whose timestamps drive the download. Defaults to the first layer.
     #[arg(long)]
     driving_layer: Option<String>,
-
-    /// Start of the requested time period, for example 2026-01-01T00:00:00Z.
-    #[arg(long)]
-    start: String,
-
-    /// End of the requested time period, for example 2026-01-01T01:00:00Z.
-    #[arg(long)]
-    end: String,
-
-    /// Output image dimensions as WIDTHxHEIGHT, for example 1920x1080.
-    #[arg(long, value_parser = parse_size)]
-    size: ImageSize,
-
-    /// WMS bounding box as MINX,MINY,MAXX,MAXY in decimal degrees.
-    #[arg(long, value_parser = parse_bbox)]
-    bbox: BoundingBox,
-
-    /// Directory where downloaded images will be written.
-    #[arg(long, default_value = ".")]
-    output_dir: String,
+    #[arg(long)] start: String,
+    #[arg(long)] end: String,
+    /// Image dimensions, for example 1920x1080.
+    #[arg(long)] size: String,
+    /// WMS bounding box: MINX,MINY,MAXX,MAXY.
+    #[arg(long)] bbox: String,
+    /// Output directory for downloaded PNG images.
+    #[arg(long, default_value = ".")] output_dir: PathBuf,
 }
 
-#[derive(Debug, Clone)]
-struct ImageSize {
-    width: u32,
-    height: u32,
-}
-
-#[derive(Debug, Clone)]
-struct BoundingBox {
-    west: f64,
-    south: f64,
-    east: f64,
-    north: f64,
-}
-
-fn parse_size(value: &str) -> Result<ImageSize, String> {
-    let (width, height) = value
-        .split_once('x')
-        .ok_or_else(|| "size must use WIDTHxHEIGHT, for example 1920x1080".to_owned())?;
-    let width = width.parse().map_err(|_| "width must be a positive integer".to_owned())?;
-    let height = height.parse().map_err(|_| "height must be a positive integer".to_owned())?;
-
-    if width == 0 || height == 0 {
-        return Err("width and height must be greater than zero".to_owned());
-    }
-
-    Ok(ImageSize { width, height })
-}
-
-fn parse_bbox(value: &str) -> Result<BoundingBox, String> {
-    let values: Vec<f64> = value
-        .split(',')
-        .map(f64::from_str)
-        .collect::<Result<_, _>>()
-        .map_err(|_| "bbox must use WMS order MINX,MINY,MAXX,MAXY in decimal degrees".to_owned())?;
-
-    let [west, south, east, north] = values.as_slice() else {
-        return Err("bbox must contain exactly four values".to_owned());
-    };
-
-    if !(-180.0..=180.0).contains(west)
-        || !(-180.0..=180.0).contains(east)
-        || !(-90.0..=90.0).contains(south)
-        || !(-90.0..=90.0).contains(north)
-        || west >= east
-        || south >= north
-    {
-        return Err("bbox must be MINX,MINY,MAXX,MAXY within valid geographic ranges".to_owned());
-    }
-
-    Ok(BoundingBox {
-        west: *west,
-        south: *south,
-        east: *east,
-        north: *north,
-    })
+#[derive(Debug, Args)]
+struct CapabilitiesArgs {
+    /// Output format.
+    #[arg(long, default_value = "text", value_parser = ["text", "json"])]
+    format: String,
 }
 
 fn main() {
+    if let Err(error) = run() { eprintln!("error: {error}"); std::process::exit(1); }
+}
+
+fn run() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
-    let driving_layer = cli
-        .driving_layer
-        .as_deref()
-        .unwrap_or_else(|| cli.layers.first().map(String::as_str).unwrap_or_default());
-
-    if !cli.layers.iter().any(|layer| layer == driving_layer) {
-        eprintln!(
-            "error: driving layer '{driving_layer}' must be included in --layers"
-        );
-        std::process::exit(2);
+    let (config, path, created) = config::Config::load_or_create(cli.config)?;
+    if created { eprintln!("Created {}; add the EUMETView WMS URLs before use.", path.display()); }
+    match cli.command {
+        Command::Capabilities(args) => {
+            if config.wms.get_capabilities_url.is_empty() { return Err(format!("set wms.get_capabilities_url in {}", path.display()).into()); }
+            let layers = wms::get_capabilities(&config.wms.get_capabilities_url, &config.wms.version)?;
+            if args.format == "json" { println!("{}", serde_json::to_string_pretty(&layers)?); }
+            else { for layer in layers { println!("{}\t{}\t{}", layer.name, layer.title, layer.time_extent.unwrap_or_else(|| "static".into())); } }
+        },
+        Command::Download(args) => {
+            let driving = args.driving_layer.as_deref().unwrap_or(args.layers.first().map(String::as_str).unwrap_or(""));
+            if args.layers.is_empty() { return Err("at least one layer is required".into()); }
+            if !args.layers.iter().any(|layer| layer == driving) { return Err(format!("driving layer '{driving}' must be included in --layers").into()); }
+            println!("Download configuration:\n  layers: {}\n  driving layer: {}\n  period: {} to {}\n  size: {}\n  bbox: {}\n  output directory: {}\n  config: {}", args.layers.join(", "), driving, args.start, args.end, args.size, args.bbox, args.output_dir.display(), path.display());
+            println!("WMS download implementation is next.");
+        }
     }
-
-    println!("EUMETView download configuration:");
-    println!("  layers (top to bottom): {}", cli.layers.join(", "));
-    println!("  driving layer: {}", driving_layer);
-    println!("  period: {} to {}", cli.start, cli.end);
-    println!("  size: {}x{}", cli.size.width, cli.size.height);
-    println!(
-        "  bbox: {},{},{},{}",
-        cli.bbox.west, cli.bbox.south, cli.bbox.east, cli.bbox.north
-    );
-    println!("  output directory: {}", cli.output_dir);
-    println!("Downloading is not implemented yet.");
+    Ok(())
 }
