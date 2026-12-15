@@ -54,9 +54,11 @@ crs = "EPSG:4326"
 Owns communication with the WMS service. It should provide small, testable operations for:
 
 1. Building and sending GetCapabilities requests.
-2. Parsing layer names, titles, and time dimensions.
-3. Expanding a driving-layer time extent into individual timestamps.
-4. Building and sending GetMap requests.
+2. Parsing and alphabetizing layer names, titles, and time dimensions.
+3. Collecting offered CRS/projection identifiers.
+4. Collecting offered GetMap image formats.
+5. Expanding a driving-layer time extent into individual timestamps.
+6. Building and sending GetMap requests.
 
 The HTTP client uses `reqwest` with Rustls so the executable does not depend on a separately installed OpenSSL runtime.
 
@@ -87,7 +89,7 @@ XML parser ──► LayerInfo records
  ├── JSON formatter   └── terminal table formatter
 ```
 
-`LayerInfo` is the boundary between the network/XML layer and presentation. This keeps changes to the WMS document format isolated from the CLI output.
+`Capabilities` is the boundary between the network/XML layer and presentation. It contains alphabetized `LayerInfo` records plus the service's offered projections and image formats. This keeps changes to the WMS document format isolated from the CLI output.
 
 ## Download flow
 

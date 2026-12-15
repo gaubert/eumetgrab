@@ -60,9 +60,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     match cli.command {
         Command::Capabilities(args) => {
             if config.wms.get_capabilities_url.is_empty() { return Err(format!("set wms.get_capabilities_url in {}", path.display()).into()); }
-            let layers = wms::get_capabilities(&config.wms.get_capabilities_url, &config.wms.version)?;
-            if args.format == "json" { println!("{}", serde_json::to_string_pretty(&layers)?); }
-            else { table::print_capabilities_table(&layers); }
+            let capabilities = wms::get_capabilities(&config.wms.get_capabilities_url, &config.wms.version)?;
+            if args.format == "json" { println!("{}", serde_json::to_string_pretty(&capabilities)?); }
+            else {
+                table::print_capabilities_table(&capabilities.layers);
+                println!("\nProjections: {}", capabilities.projections.join(", "));
+                println!("Image formats: {}", capabilities.image_formats.join(", "));
+            }
         },
         Command::Download(args) => {
             let driving = args.driving_layer.as_deref().unwrap_or(args.layers.first().map(String::as_str).unwrap_or(""));

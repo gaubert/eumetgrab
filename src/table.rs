@@ -48,7 +48,7 @@ fn table_widths(rows: &[[String; 4]]) -> Vec<usize> {
     let layer = rows.iter().map(|row| UnicodeWidthStr::width(row[0].as_str())).max().unwrap_or(5);
     let time = rows.iter().map(|row| UnicodeWidthStr::width(row[2].as_str())).max().unwrap_or(10);
     let increment = rows.iter().map(|row| UnicodeWidthStr::width(row[3].as_str())).max().unwrap_or(10);
-    let title = available.saturating_sub(layer + time + increment).max(10);
+    let title = available.saturating_sub(layer + time + increment).clamp(10, 48);
     vec![layer, title, time, increment]
 }
 
