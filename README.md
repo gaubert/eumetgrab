@@ -52,3 +52,16 @@ Downloaded images will be saved in the directory given by `--output-dir`.
 
 Run `cargo run -- --help`, `cargo run -- download --help`, or
 `cargo run -- capabilities --help` for the complete CLI reference.
+
+## Portable executables
+
+Tagged releases build self-contained executables for:
+
+| Platform | Artifact |
+| --- | --- |
+| Linux x86_64 | static musl binary |
+| Windows x86_64 | statically linked MSVC binary |
+| macOS Intel | native x86_64 binary |
+| macOS Apple Silicon | native arm64 binary |
+
+Download the artifact matching the operating system and CPU architecture, extract it, and run `eumetgrab` directly. No Rust installation or runtime libraries are required.
