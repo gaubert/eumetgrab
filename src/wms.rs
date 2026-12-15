@@ -1,7 +1,7 @@
 use reqwest::blocking::Client;
 use roxmltree::Document;
 use serde::Serialize;
-use std::error::Error;
+use std::{error::Error, fs, path::Path};
 
 #[derive(Debug, Serialize)]
 pub struct LayerInfo { pub name: String, pub title: String, pub time_extent: Option<String> }
@@ -48,6 +48,35 @@ pub fn get_capabilities(url: &str, version: &str) -> Result<Capabilities, Box<dy
     image_formats.dedup();
 
     Ok(Capabilities { layers: result, projections, image_formats })
+}
+
+pub fn download_map(
+    url: &str,
+    version: &str,
+    crs: &str,
+    layers: &[String],
+    bbox: [f64; 4],
+    size: [u32; 2],
+    time: &str,
+    output: &Path,
+) -> Result<(), Box<dyn Error>> {
+    let parameters = [
+        ("SERVICE", "WMS".to_owned()),
+        ("REQUEST", "GetMap".to_owned()),
+        ("VERSION", version.to_owned()),
+        ("LAYERS", layers.join(",")),
+        ("STYLES", String::new()),
+        ("CRS", crs.to_owned()),
+        ("BBOX", format!("{},{},{},{}", bbox[0], bbox[1], bbox[2], bbox[3])),
+        ("WIDTH", size[0].to_string()),
+        ("HEIGHT", size[1].to_string()),
+        ("FORMAT", "image/png".to_owned()),
+        ("TRANSPARENT", "TRUE".to_owned()),
+        ("TIME", time.to_owned()),
+    ];
+    let response = Client::new().get(url).query(&parameters).send()?.error_for_status()?;
+    fs::write(output, response.bytes()?)?;
+    Ok(())
 }
 
 fn direct_text<'a, 'input>(node: roxmltree::Node<'a, 'input>, tag: &str) -> Option<String> {

@@ -93,7 +93,7 @@ XML parser ──► LayerInfo records
 
 ## Download flow
 
-The intended download pipeline is:
+The current latest-image download pipeline is:
 
 ```text
 GetCapabilities
@@ -102,10 +102,10 @@ GetCapabilities
 Find driving layer and its time dimension
       │
       ▼
-Filter timestamps to --start/--end
+Select the latest timestamp from the driving layer
       │
       ▼
-For each timestamp, issue one GetMap request
+Issue one GetMap request
       │
       ▼
 Save the returned image in --output-dir
@@ -113,7 +113,7 @@ Save the returned image in --output-dir
 
 Each GetMap request should use the complete ordered layer list, the configured CRS, the WMS bounding box, the requested image dimensions, and the driving-layer timestamp.
 
-Output filenames should be deterministic and include the timestamp, allowing interrupted downloads to be resumed safely in a later iteration.
+The default output directory is `./eumetview-images/`, which is ignored by Git. Output filenames are deterministic and include the layer and timestamp. Period downloads using `--start` and `--end` remain a future extension.
 
 ## Portability and releases
 

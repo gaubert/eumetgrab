@@ -3,6 +3,7 @@ mod table;
 mod wms;
 
 use clap::{Args, Parser, Subcommand};
+use log::info;
 use std::path::PathBuf;
 
 #[derive(Debug, Parser)]
@@ -32,14 +33,16 @@ struct DownloadArgs {
     /// Layer whose timestamps drive the download. Defaults to the first layer.
     #[arg(long)]
     driving_layer: Option<String>,
-    #[arg(long)] start: String,
-    #[arg(long)] end: String,
+    /// Optional beginning of a requested period. Without a period, download the latest image.
+    #[arg(long)] start: Option<String>,
+    /// Optional end of a requested period. Without a period, download the latest image.
+    #[arg(long)] end: Option<String>,
     /// Image dimensions, for example 1920x1080.
-    #[arg(long)] size: String,
+    #[arg(long, default_value = "1024x768")] size: String,
     /// WMS bounding box: MINX,MINY,MAXX,MAXY.
-    #[arg(long)] bbox: String,
+    #[arg(long, default_value = "-180,-90,180,90")] bbox: String,
     /// Output directory for downloaded PNG images.
-    #[arg(long, default_value = ".")] output_dir: PathBuf,
+    #[arg(long, default_value = "./eumetview-images")] output_dir: PathBuf,
 }
 
 #[derive(Debug, Args)]
@@ -54,6 +57,7 @@ fn main() {
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     let cli = Cli::parse();
     let (config, path, created) = config::Config::load_or_create(cli.config)?;
     if created { eprintln!("Created {}; add the EUMETView WMS URLs before use.", path.display()); }
@@ -68,13 +72,50 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 println!("Image formats: {}", capabilities.image_formats.join(", "));
             }
         },
-        Command::Download(args) => {
-            let driving = args.driving_layer.as_deref().unwrap_or(args.layers.first().map(String::as_str).unwrap_or(""));
-            if args.layers.is_empty() { return Err("at least one layer is required".into()); }
-            if !args.layers.iter().any(|layer| layer == driving) { return Err(format!("driving layer '{driving}' must be included in --layers").into()); }
-            println!("Download configuration:\n  layers: {}\n  driving layer: {}\n  period: {} to {}\n  size: {}\n  bbox: {}\n  output directory: {}\n  config: {}", args.layers.join(", "), driving, args.start, args.end, args.size, args.bbox, args.output_dir.display(), path.display());
-            println!("WMS download implementation is next.");
-        }
+        Command::Download(args) => download(&config, &path, args)?,
     }
     Ok(())
+}
+
+fn download(config: &config::Config, config_path: &PathBuf, args: DownloadArgs) -> Result<(), Box<dyn std::error::Error>> {
+    if args.layers.is_empty() { return Err("at least one layer is required".into()); }
+    let driving = args.driving_layer.as_deref().unwrap_or(&args.layers[0]);
+    if !args.layers.iter().any(|layer| layer == driving) { return Err(format!("driving layer '{driving}' must be included in --layers").into()); }
+    if args.start.is_some() || args.end.is_some() { return Err("period downloads are not implemented yet; omit --start and --end to download the latest image".into()); }
+    let size = parse_size(&args.size)?;
+    let bbox = parse_bbox(&args.bbox)?;
+    info!("loading WMS capabilities from {}", config.wms.get_capabilities_url);
+    let capabilities = wms::get_capabilities(&config.wms.get_capabilities_url, &config.wms.version)?;
+    let driving_info = capabilities.layers.iter().find(|layer| layer.name == driving)
+        .ok_or_else(|| format!("driving layer '{driving}' was not found in capabilities"))?;
+    let time = latest_time(driving_info.time_extent.as_deref().ok_or("driving layer has no time dimension")?);
+    info!("driving layer: {driving}");
+    info!("selected timestamp: {time}");
+    info!("layers, top to bottom: {}", args.layers.join(", "));
+    info!("request size: {}x{}; bbox: {}", size[0], size[1], args.bbox);
+    info!("using configuration: {}", config_path.display());
+    std::fs::create_dir_all(&args.output_dir)?;
+    info!("created or verified output directory: {}", args.output_dir.display());
+    let filename = format!("{}_{}.png", safe_name(driving), time.replace([':', '.', '+'], "-"));
+    let output = args.output_dir.join(filename);
+    info!("requesting WMS GetMap image");
+    wms::download_map(&config.wms.get_map_url, &config.wms.version, &config.wms.crs, &args.layers, bbox, size, &time, &output)?;
+    info!("saved image to {}", output.display());
+    Ok(())
+}
+
+fn latest_time(extent: &str) -> String {
+    extent.split('/').nth(1).unwrap_or(extent).split(',').max().unwrap_or(extent).trim().to_owned()
+}
+
+fn safe_name(value: &str) -> String { value.chars().map(|character| if character.is_ascii_alphanumeric() || character == '-' || character == '_' { character } else { '_' }).collect() }
+
+fn parse_size(value: &str) -> Result<[u32; 2], Box<dyn std::error::Error>> {
+    let (width, height) = value.split_once('x').ok_or("size must be WIDTHxHEIGHT")?;
+    Ok([width.parse()?, height.parse()?])
+}
+
+fn parse_bbox(value: &str) -> Result<[f64; 4], Box<dyn std::error::Error>> {
+    let values = value.split(',').map(str::trim).map(str::parse::<f64>).collect::<Result<Vec<_>, _>>()?;
+    values.try_into().map_err(|_| "bbox must contain MINX,MINY,MAXX,MAXY".into())
 }
