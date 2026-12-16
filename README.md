@@ -2,6 +2,13 @@
 
 Command-line Rust client for downloading images from EUMETView.
 
+## Contents
+
+- [Installation](#installation)
+- [Configuration and caching](#configuration-and-caching)
+- [Usage examples](#usage-examples)
+- [Portable executables](#portable-executables)
+
 ## Installation
 
 ### Prebuilt executable
