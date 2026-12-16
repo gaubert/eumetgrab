@@ -356,6 +356,14 @@ pub fn normalize_timestamp(value: &str) -> String {
     format!("{date}T{clock}{timezone}")
 }
 
+pub fn increment_seconds(extent: &str) -> Option<u64> {
+    let parts: Vec<_> = extent.split('/').collect();
+    if parts.len() != 3 {
+        return None;
+    }
+    u64::try_from(parse_iso_duration(parts[2]).ok()?.num_seconds()).ok()
+}
+
 fn normalize_date(value: &str) -> String {
     if value.len() == 8 && value.chars().all(|character| character.is_ascii_digit()) {
         format!("{}-{}-{}", &value[..4], &value[4..6], &value[6..8])

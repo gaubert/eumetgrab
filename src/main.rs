@@ -48,12 +48,14 @@ struct Cli {
 enum Command {
     /// Download images for all available times in a period.
     Download(DownloadArgs),
+    /// Continuously download newly available WMS images.
+    Watch(WatchArgs),
     /// Query and display WMS layer capabilities.
     #[command(name = "get-capabilities", visible_alias = "capabilities")]
     Capabilities(CapabilitiesArgs),
 }
 
-#[derive(Debug, Args)]
+#[derive(Clone, Debug, Args)]
 struct DownloadArgs {
     /// Layers ordered from top to bottom, separated by commas.
     #[arg(long, value_delimiter = ',', num_args = 1..)]
@@ -86,6 +88,12 @@ struct DownloadArgs {
     /// Redownload files that already exist in the output directory.
     #[arg(long)]
     force: bool,
+}
+
+#[derive(Debug, Args)]
+struct WatchArgs {
+    #[command(flatten)]
+    download: DownloadArgs,
 }
 
 #[derive(Debug, Args)]
@@ -149,6 +157,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         Command::Download(args) => download(&config, &path, args)?,
+        Command::Watch(args) => watch(&config, &path, args.download)?,
     }
     Ok(())
 }
@@ -414,6 +423,66 @@ fn download(
         args.output_dir.display()
     );
     Ok(())
+}
+
+fn watch(
+    config: &config::Config,
+    config_path: &PathBuf,
+    args: DownloadArgs,
+) -> Result<(), Box<dyn std::error::Error>> {
+    if args.full_res {
+        return Err("watch currently supports WMS downloads only; full-resolution WPS jobs must be requested explicitly".into());
+    }
+    if args.end.is_some() {
+        return Err("watch accepts --start as an optional initial time, but not --end".into());
+    }
+    if args.layers.is_empty() {
+        return Err("at least one layer is required".into());
+    }
+    let driving = args.driving_layer.as_deref().unwrap_or(&args.layers[0]);
+    if !args.layers.iter().any(|layer| layer == driving) {
+        return Err(format!("driving layer '{driving}' must be included in --layers").into());
+    }
+    let mut last_downloaded: Option<String> = None;
+    info!("watch mode started; press Ctrl+C to stop");
+    loop {
+        let capabilities = wms::get_capabilities(
+            &config.wms.get_capabilities_url,
+            &config.wms.version,
+            &config.wms.getcapabilities_cache_dir,
+            config.wms.enable_getcapabilities_cache,
+            config.wms.getcapabilities_cache_seconds,
+        )?;
+        let driving_info = capabilities
+            .layers
+            .iter()
+            .find(|layer| layer.name == driving)
+            .ok_or_else(|| format!("driving layer '{driving}' was not found in capabilities"))?;
+        let extent = driving_info
+            .time_extent
+            .as_deref()
+            .ok_or("driving layer has no time dimension")?;
+        let latest = latest_time(extent);
+        if last_downloaded.as_ref() != Some(&latest) {
+            let mut request = args.clone();
+            if let Some(previous) = &last_downloaded {
+                request.start = Some(previous.clone());
+                request.end = Some(latest.clone());
+            } else if request.start.is_some() {
+                request.end = Some(latest.clone());
+            }
+            info!("watch: new imagery available through {latest}");
+            download(config, config_path, request)?;
+            last_downloaded = Some(latest);
+            continue;
+        }
+        let interval = wms::increment_seconds(extent).unwrap_or(config.watch.retry_seconds);
+        let wait = interval
+            .saturating_sub(config.watch.lead_seconds)
+            .max(config.watch.retry_seconds);
+        info!("watch: latest image is {latest}; next check in {wait}s");
+        thread::sleep(Duration::from_secs(wait));
+    }
 }
 
 fn retry_download<F>(

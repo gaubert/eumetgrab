@@ -14,6 +14,8 @@ pub struct Config {
     pub download: DownloadConfig,
     #[serde(default = "default_bbox_regions")]
     pub bbox_regions: BTreeMap<String, [f64; 4]>,
+    #[serde(default = "default_watch_config")]
+    pub watch: WatchConfig,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -51,6 +53,14 @@ pub struct DownloadConfig {
     pub metadata_dir: Option<PathBuf>,
 }
 
+#[derive(Debug, Deserialize, Serialize)]
+pub struct WatchConfig {
+    #[serde(default = "default_watch_lead_seconds")]
+    pub lead_seconds: u64,
+    #[serde(default = "default_watch_retry_seconds")]
+    pub retry_seconds: u64,
+}
+
 fn default_version() -> String {
     "1.3.0".into()
 }
@@ -86,6 +96,18 @@ fn default_download_config() -> DownloadConfig {
         max_retries: default_max_retries(),
         backoff_increment_seconds: default_backoff_increment_seconds(),
         metadata_dir: None,
+    }
+}
+fn default_watch_lead_seconds() -> u64 {
+    30
+}
+fn default_watch_retry_seconds() -> u64 {
+    10
+}
+fn default_watch_config() -> WatchConfig {
+    WatchConfig {
+        lead_seconds: default_watch_lead_seconds(),
+        retry_seconds: default_watch_retry_seconds(),
     }
 }
 fn default_bbox_regions() -> BTreeMap<String, [f64; 4]> {
@@ -147,6 +169,7 @@ impl Default for Config {
             wps: default_wps_config(),
             download: default_download_config(),
             bbox_regions: default_bbox_regions(),
+            watch: default_watch_config(),
         }
     }
 }

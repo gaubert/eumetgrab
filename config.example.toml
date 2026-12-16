@@ -23,6 +23,10 @@ max_retries = 3
 backoff_increment_seconds = 10
 # metadata_dir = "/tmp/eumetgrab-download-metadata"
 
+[watch]
+lead_seconds = 30
+retry_seconds = 10
+
 # Named approximate WMS bboxes. Use a name such as --bbox france.
 [bbox_regions]
 austria = [9.5, 46.3, 17.2, 49.1]

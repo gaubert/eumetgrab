@@ -10,6 +10,7 @@ The CLI has two subcommands:
 
 - `eumetgrab get-capabilities` queries WMS GetCapabilities and displays available layers. `capabilities` remains an alias.
 - `eumetgrab download` accepts the layer stack, driving layer, time range, image size, bounding box, and output directory.
+- `eumetgrab watch` continuously retrieves newly available WMS images using the driving layer's refresh interval.
 
 Layers are supplied in rendering order, from top to bottom. The driving layer defaults to the first layer and determines the timestamps to retrieve.
 
@@ -146,6 +147,8 @@ Save the returned image in --output-dir
 ```
 
 Each GetMap request should use the complete ordered layer list, the configured CRS, the WMS bounding box, the requested image dimensions, and the driving-layer timestamp.
+
+The watch pipeline reuses the same download operation. It compares the latest advertised driving-layer timestamp with the last processed timestamp, waits until shortly before the next expected interval, and uses a shorter retry delay when the service has not published the expected image yet.
 
 WMS GetMap requests include `tiled=true` and use the dedicated `/geoserver/wms` endpoint so compatible requests can be served from EUMETView's tile cache. GetCapabilities continues to use `/geoserver/ows`.
 
