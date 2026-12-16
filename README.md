@@ -6,7 +6,7 @@ Command-line Rust client for downloading images from EUMETView.
 
 - [Installation](#installation)
 - [Configuration and caching](#configuration-and-caching)
-- [Usage examples](#usage-examples)
+- [Usage guide](USAGE.md)
 - [Portable executables](#portable-executables)
 
 ## Installation
@@ -194,7 +194,12 @@ After the first failure, retries wait 10 seconds, then 20 seconds, then 30 secon
 
 Use `--config PATH` to select another configuration file.
 
-## Usage examples
+## Usage guide
+
+The detailed command examples are maintained on the dedicated
+[Usage guide](USAGE.md), covering capabilities inspection, WMS downloads,
+named regions, time ranges, continuous watch mode, and full-resolution WPS
+downloads.
 
 The examples below assume that the release executable has been installed in a
 directory on `PATH`. If it has not, replace `eumetgrab` with the path to the
