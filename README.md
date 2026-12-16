@@ -131,6 +131,178 @@ After the first failure, retries wait 10 seconds, then 20 seconds, then 30 secon
 
 Use `--config PATH` to select another configuration file.
 
+## Usage examples
+
+The examples below assume that the release executable has been installed in a
+directory on `PATH`. If it has not, replace `eumetgrab` with the path to the
+executable, for example `./eumetgrab`.
+
+### Inspect capabilities
+
+Request the service capabilities and display the available dynamic layers and
+basemaps:
+
+```console
+eumetgrab get-capabilities
+```
+
+The command is also available as the compatibility alias `capabilities`:
+
+```console
+eumetgrab capabilities
+```
+
+To inspect only selected layers, pass a comma-separated list. This produces a
+detailed view including the time range, refresh increment, supported
+projections, and configured image formats:
+
+```console
+eumetgrab get-capabilities \
+  --layers msg_fes:ir039,msg_fes:rgb_natural
+```
+
+JSON output is useful for scripts and automation:
+
+```console
+eumetgrab get-capabilities --format json > capabilities.json
+```
+
+Capabilities are cached for the configured cache lifetime (60 seconds by
+default). Use `enable_getcapabilities_cache = false` in the configuration when
+you need to force a fresh request.
+
+### Download the latest image
+
+With only a layer, `download` requests its latest available image and saves it
+as a PNG in `./eumetview-images`:
+
+```console
+eumetgrab download --layers msg_fes:ir039
+```
+
+Specify the image dimensions, output directory, format, and a WMS bounding box:
+
+```console
+eumetgrab download \
+  --layers msg_fes:rgb_natural \
+  --size 1920x1080 \
+  --bbox 45,11.25,56.25,22.5 \
+  --format jpeg \
+  --output-dir ./images
+```
+
+The bounding box uses standard WMS order: `MINX,MINY,MAXX,MAXY`. A named
+configured region can be used instead of numeric coordinates. For example:
+
+```console
+eumetgrab download \
+  --layers msg_fes:rgb_natural \
+  --bbox france
+```
+
+The configuration contains approximate rectangular regions for the EUMETSAT
+member states. Region names are case-insensitive; numeric WMS bounding boxes
+remain available for any area.
+
+### Download several layers and a time range
+
+Layers are comma-separated and rendered from top to bottom. The first layer is
+the default driving layer, so its available timestamps determine how many
+images are requested:
+
+```console
+eumetgrab download \
+  --layers msg_fes:rgb_natural,msg_fes:ir108,msg_fes:ir039 \
+  --driving-layer msg_fes:rgb_natural \
+  --start 2026-12-15T10:00 \
+  --end 2026-12-15T12:00 \
+  --bbox france \
+  --size 1024x768
+```
+
+If only `--start` is provided, downloading continues through the current UTC
+time. If neither `--start` nor `--end` is provided, only the latest image is
+requested. The timestamp parser accepts compact forms such as
+`20261215T100000`, `2026-12-15T10h00`, and `20261215`; a date without a time
+starts at `00:00:00` UTC.
+
+Existing files are reused when their recorded request and file size match. Use
+`--force` to download them again. The command reports the selected time range,
+expected image count, progress, transfer rate, and the final number downloaded.
+
+### Continuously download new imagery
+
+`watch` keeps running and checks for newly published WMS images. Its polling is
+based on the driving layer's refresh interval, so a 10-minute product is not
+polled every few seconds. It downloads each newly available timestamp and
+skips files already recorded in the download metadata database:
+
+```console
+eumetgrab watch \
+  --layers msg_fes:rgb_natural \
+  --bbox france \
+  --size 1920x1080 \
+  --format jpeg \
+  --output-dir ./eumetview-images
+```
+
+Use `--start` to define the first timestamp to consider, then let watch mode
+continue indefinitely until `Ctrl+C`:
+
+```console
+eumetgrab watch \
+  --layers msg_fes:rgb_natural,msg_fes:ir108 \
+  --driving-layer msg_fes:rgb_natural \
+  --start 2026-12-15T00:00 \
+  --bbox france
+```
+
+The lead time and fallback retry interval are configurable:
+
+```toml
+[watch]
+lead_seconds = 30
+retry_seconds = 10
+```
+
+Watch mode currently supports WMS downloads. It does not accept `--end` and
+does not support `--full-res`, because full-resolution products are submitted
+as individual asynchronous WPS jobs.
+
+### Download native/full resolution with WPS
+
+Use `--full-res` when the WMS `--size` image is not sufficient and the native
+product is required. This submits EUMETView's asynchronous WPS
+`gs:Download` process and downloads the resulting ZIP archive. Exactly one
+layer must be supplied; `--size` and `--bbox` do not apply:
+
+```console
+eumetgrab download \
+  --layers mtg_fd:rgb_geocolour \
+  --full-res \
+  --format geotiff \
+  --output-dir ./full-resolution
+```
+
+To request a particular timestamp, provide a period containing that timestamp:
+
+```console
+eumetgrab download \
+  --layers msg_fes:ir039 \
+  --full-res \
+  --format geotiff \
+  --start 2026-12-15T16:00 \
+  --end 2026-12-15T16:00
+```
+
+The command shows the WPS execution status (`ProcessAccepted`,
+`ProcessStarted` with percentage when available, and `ProcessSucceeded` or
+`ProcessFailed`), the countdown until the next status check, and a progress
+bar plus transfer rate for the result archive. Full-resolution results may be
+large and can take longer because EUMETView must prepare the product before it
+can be downloaded. The same metadata-based cache prevents a matching ZIP from
+being downloaded again unless `--force` is used.
+
 ## Usage
 
 ```console
