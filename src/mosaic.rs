@@ -1,0 +1,221 @@
+use crate::config::TileGridConfig;
+use image::{DynamicImage, ImageFormat, RgbaImage};
+use reqwest::blocking::Client;
+use reqwest::header::CONTENT_TYPE;
+use std::{
+    error::Error,
+    fs,
+    path::Path,
+    sync::{Arc, Mutex, mpsc},
+    thread,
+};
+
+/// Reconstructs a raster from the same cached WMS tiles used by EUMETView.
+///
+/// The tile grid is deliberately supplied by configuration so other layers
+/// and projections can be added without changing the downloader.
+pub fn download_mosaic(
+    url: &str,
+    version: &str,
+    crs: &str,
+    layers: &[String],
+    time: &str,
+    format: &str,
+    grid: &TileGridConfig,
+    level: u8,
+    output: &Path,
+) -> Result<(), Box<dyn Error>> {
+    if grid.tile_size == 0 {
+        return Err("tile grid tile_size must be greater than zero".into());
+    }
+    if level > grid.max_level {
+        return Err(format!(
+            "tile level {level} is not available; configured maximum is {}",
+            grid.max_level
+        )
+        .into());
+    }
+    let resolution = grid.initial_resolution / 2_f64.powi(i32::from(level));
+    let tile_span = resolution * f64::from(grid.tile_size);
+    let columns = ((grid.extent[2] - grid.origin[0]) / tile_span).ceil() as u32;
+    let rows = ((grid.extent[3] - grid.origin[1]) / tile_span).ceil() as u32;
+    let width = columns
+        .checked_mul(grid.tile_size)
+        .ok_or("tile mosaic width is too large")?;
+    let height = rows
+        .checked_mul(grid.tile_size)
+        .ok_or("tile mosaic height is too large")?;
+    let pixels = u64::from(width) * u64::from(height);
+    if pixels > 100_000_000 {
+        return Err(format!(
+            "tile mosaic would contain {pixels} pixels; choose a lower --tile-level"
+        )
+        .into());
+    }
+    log::info!(
+        "reconstructing {width}x{height} image from {columns}x{rows} WMS tiles at level {level} ({resolution:.3} map units/pixel)"
+    );
+
+    let mut canvas = RgbaImage::new(width, height);
+    let total = u64::from(columns) * u64::from(rows);
+    let mut downloaded = 0_u64;
+    let (task_sender, task_receiver) = mpsc::channel::<(u32, u32)>();
+    let task_receiver = Arc::new(Mutex::new(task_receiver));
+    let (result_sender, result_receiver) = mpsc::channel();
+    let workers = usize::from(
+        std::thread::available_parallelism()
+            .map(|count| count.get().min(8))
+            .unwrap_or(4),
+    );
+    let client = Client::new();
+    let layer_parameter = layers.join(",");
+    let origin = grid.origin;
+    let tile_size = grid.tile_size;
+    let mut handles = Vec::new();
+    for _ in 0..workers {
+        let task_receiver = Arc::clone(&task_receiver);
+        let result_sender = result_sender.clone();
+        let client = client.clone();
+        let url = url.to_owned();
+        let version = version.to_owned();
+        let crs = crs.to_owned();
+        let format = format.to_owned();
+        let time = time.to_owned();
+        let layer_parameter = layer_parameter.clone();
+        handles.push(thread::spawn(move || {
+            loop {
+                let task = task_receiver
+                    .lock()
+                    .expect("tile task mutex poisoned")
+                    .recv();
+                let Ok((column, row)) = task else { break };
+                let minx = origin[0] + f64::from(column) * tile_span;
+                let miny = origin[1] + f64::from(row) * tile_span;
+                let maxx = minx + tile_span;
+                let maxy = miny + tile_span;
+                let result = fetch_tile(
+                    &client,
+                    &url,
+                    &version,
+                    &crs,
+                    &layer_parameter,
+                    time.as_str(),
+                    &format,
+                    tile_size,
+                    [minx, miny, maxx, maxy],
+                );
+                if result_sender.send((column, row, result)).is_err() {
+                    break;
+                }
+            }
+        }));
+    }
+    drop(result_sender);
+    for row in 0..rows {
+        for column in 0..columns {
+            task_sender.send((column, row))?;
+        }
+    }
+    drop(task_sender);
+    for (column, row, result) in result_receiver {
+        let tile = result
+            .map_err(|error| format!("failed to download WMS tile {column},{row}: {error}"))?;
+        let destination_y = (rows - 1 - row) * grid.tile_size;
+        image::imageops::overlay(
+            &mut canvas,
+            &tile,
+            i64::from(column * grid.tile_size),
+            i64::from(destination_y),
+        );
+        downloaded += 1;
+        if downloaded == 1 || downloaded == total || downloaded % 16 == 0 {
+            log::info!("downloaded WMS tile {downloaded}/{total}");
+        }
+    }
+    for handle in handles {
+        handle
+            .join()
+            .map_err(|_| "WMS tile worker thread panicked")?;
+    }
+
+    let image = DynamicImage::ImageRgba8(canvas);
+    let image_format =
+        match format {
+            "image/png" => ImageFormat::Png,
+            "image/jpeg" => ImageFormat::Jpeg,
+            "image/geotiff" | "image/tiff" => ImageFormat::Tiff,
+            other => return Err(format!(
+                "tile mosaics support PNG, JPEG, and GeoTIFF output; configured format is {other}"
+            )
+            .into()),
+        };
+    let image = if image_format == ImageFormat::Jpeg {
+        DynamicImage::ImageRgb8(image.to_rgb8())
+    } else {
+        image
+    };
+    image.save_with_format(output, image_format)?;
+    fs::metadata(output)?;
+    Ok(())
+}
+
+fn fetch_tile(
+    client: &Client,
+    url: &str,
+    version: &str,
+    crs: &str,
+    layers: &str,
+    time: &str,
+    format: &str,
+    tile_size: u32,
+    bbox: [f64; 4],
+) -> Result<RgbaImage, Box<dyn Error + Send + Sync>> {
+    let response = client
+        .get(url)
+        .query(&[
+            ("SERVICE", "WMS".to_owned()),
+            ("REQUEST", "GetMap".to_owned()),
+            ("VERSION", version.to_owned()),
+            ("LAYERS", layers.to_owned()),
+            ("STYLES", String::new()),
+            ("CRS", crs.to_owned()),
+            (
+                "BBOX",
+                format!("{},{},{},{}", bbox[0], bbox[1], bbox[2], bbox[3]),
+            ),
+            ("WIDTH", tile_size.to_string()),
+            ("HEIGHT", tile_size.to_string()),
+            ("FORMAT", format.to_owned()),
+            ("TRANSPARENT", "true".to_owned()),
+            ("tiled", "true".to_owned()),
+            ("TIME", time.to_owned()),
+        ])
+        .send()?
+        .error_for_status()?;
+    let content_type = response
+        .headers()
+        .get(CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_owned();
+    let bytes = response.bytes()?.to_vec();
+    if content_type.contains("xml") || bytes.starts_with(b"<?xml") {
+        return Err(format!(
+            "EUMETView returned an XML error: {}",
+            String::from_utf8_lossy(&bytes)
+        )
+        .into());
+    }
+    let tile = image::load_from_memory(&bytes)?.to_rgba8();
+    if tile.width() != tile_size || tile.height() != tile_size {
+        return Err(format!(
+            "WMS tile has size {}x{}, expected {}x{}",
+            tile.width(),
+            tile.height(),
+            tile_size,
+            tile_size
+        )
+        .into());
+    }
+    Ok(tile)
+}

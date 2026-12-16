@@ -1,4 +1,5 @@
 mod config;
+mod mosaic;
 mod progress;
 mod table;
 mod wms;
@@ -85,6 +86,15 @@ struct DownloadArgs {
     /// This mode requires exactly one layer and does not use --size or --bbox.
     #[arg(long)]
     full_res: bool,
+    /// Reconstruct an image from cached 512x512 WMS tiles.
+    #[arg(long, conflicts_with = "full_res")]
+    tile_mosaic: bool,
+    /// Projection of the configured WMS tile grid.
+    #[arg(long, default_value = "EPSG:900003")]
+    tile_projection: String,
+    /// Tile-grid level. Defaults to the configured native level.
+    #[arg(long)]
+    tile_level: Option<u8>,
     /// Redownload files that already exist in the output directory.
     #[arg(long)]
     force: bool,
@@ -189,8 +199,8 @@ fn download(
     if args.layers.is_empty() {
         return Err("at least one layer is required".into());
     }
-    if args.full_res && args.layers.len() != 1 {
-        return Err("--full-res requires exactly one layer; WPS downloads a single native-resolution product".into());
+    if (args.full_res || args.tile_mosaic) && args.layers.len() != 1 {
+        return Err("--full-res and --tile-mosaic currently require exactly one layer".into());
     }
     let driving = args.driving_layer.as_deref().unwrap_or(&args.layers[0]);
     if !args.layers.iter().any(|layer| layer == driving) {
@@ -212,6 +222,19 @@ fn download(
             config_path.display()
         )
     })?;
+    let tile_grid = if args.tile_mosaic {
+        Some(config.wms.tile_grids.get(&args.tile_projection).ok_or_else(|| {
+            format!(
+                "tile projection '{}' is not configured under [wms.tile_grids]; add its extent, origin, resolution, tile_size, max_level, and native_level",
+                args.tile_projection
+            )
+        })?)
+    } else {
+        None
+    };
+    if args.tile_mosaic && args.format == "svg" {
+        return Err("--tile-mosaic cannot assemble SVG tiles; use png, jpeg, or geotiff".into());
+    }
     if !args
         .format
         .chars()
@@ -275,6 +298,17 @@ fn download(
             "WPS output format: {}",
             wps::output_format_for_wps(ogc_format)
         );
+    } else if args.tile_mosaic {
+        let grid = tile_grid.expect("tile grid validated above");
+        info!(
+            "download mode: WMS tile mosaic; projection: {}; level: {}",
+            args.tile_projection,
+            args.tile_level.unwrap_or(grid.native_level)
+        );
+        info!(
+            "tile grid extent: {},{},{},{}; tile size: {}",
+            grid.extent[0], grid.extent[1], grid.extent[2], grid.extent[3], grid.tile_size
+        );
     } else {
         info!(
             "request size: {}x{}; bbox: {}; format: {} ({})",
@@ -312,6 +346,13 @@ fn download(
                 "{}_{}_fullres.zip",
                 safe_name(driving),
                 filename_timestamp(time)
+            )
+        } else if args.tile_mosaic {
+            format!(
+                "{}_{}_tilemosaic.{}",
+                safe_name(driving),
+                filename_timestamp(time),
+                args.format
             )
         } else {
             format!(
@@ -391,6 +432,22 @@ fn download(
                     time,
                     wps::output_format_for_wps(ogc_format),
                     Duration::from_secs(config.wps.timeout_seconds),
+                    &output,
+                )
+            })?;
+        } else if args.tile_mosaic {
+            let grid = tile_grid.expect("tile grid validated above");
+            let level = args.tile_level.unwrap_or(grid.native_level);
+            retry_download(&config.download, &output, || {
+                mosaic::download_mosaic(
+                    &config.wms.get_map_url,
+                    &config.wms.version,
+                    &args.tile_projection,
+                    &args.layers,
+                    time,
+                    ogc_format,
+                    grid,
+                    level,
                     &output,
                 )
             })?;
@@ -551,16 +608,25 @@ fn request_key(
     bbox: [f64; 4],
     size: [u32; 2],
 ) -> String {
-    let mode = if args.full_res { "full-res" } else { "wms" };
+    let mode = if args.full_res {
+        "full-res"
+    } else if args.tile_mosaic {
+        "tile-mosaic"
+    } else {
+        "wms"
+    };
     format!(
-        "mode={mode}\nlayers={}\ndriving={driving}\ntime={time}\nbbox={:.12},{:.12},{:.12},{:.12}\nsize={}x{}\nformat={format}\ncrs={crs}\n",
+        "mode={mode}\nlayers={}\ndriving={driving}\ntime={time}\nbbox={:.12},{:.12},{:.12},{:.12}\nsize={}x{}\nformat={format}\ncrs={crs}\ntile_projection={}\ntile_level={}\n",
         args.layers.join(","),
         bbox[0],
         bbox[1],
         bbox[2],
         bbox[3],
         size[0],
-        size[1]
+        size[1],
+        args.tile_projection,
+        args.tile_level
+            .map_or_else(|| "default".into(), |level| level.to_string())
     )
 }
 

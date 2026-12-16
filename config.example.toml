@@ -8,6 +8,31 @@ enable_getcapabilities_cache = true
 getcapabilities_cache_seconds = 60
 getcapabilities_cache_dir = "/tmp/eumetgrab"
 
+# Optional WMS tile-mosaic grids. The viewer uses these grids with tiled=true.
+[wms.tile_grids."EPSG:900003"]
+extent = [-5440000.0, -5440000.0, 5440000.0, 5440000.0]
+origin = [-5440000.0, -5440000.0]
+initial_resolution = 21250.0
+tile_size = 512
+max_level = 16
+native_level = 4
+
+[wms.tile_grids."EPSG:900004"]
+extent = [-5440000.0, -5440000.0, 5440000.0, 5440000.0]
+origin = [-5440000.0, -5440000.0]
+initial_resolution = 21250.0
+tile_size = 512
+max_level = 16
+native_level = 4
+
+[wms.tile_grids."EPSG:900005"]
+extent = [-5440000.0, -5440000.0, 5440000.0, 5440000.0]
+origin = [-5440000.0, -5440000.0]
+initial_resolution = 21250.0
+tile_size = 512
+max_level = 16
+native_level = 4
+
 [wms.formats]
 jpeg = "image/jpeg"
 geotiff = "image/geotiff"

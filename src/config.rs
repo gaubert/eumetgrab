@@ -34,6 +34,18 @@ pub struct WmsConfig {
     pub getcapabilities_cache_seconds: u64,
     #[serde(default = "default_getcapabilities_cache_dir")]
     pub getcapabilities_cache_dir: PathBuf,
+    #[serde(default = "default_tile_grids")]
+    pub tile_grids: BTreeMap<String, TileGridConfig>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct TileGridConfig {
+    pub extent: [f64; 4],
+    pub origin: [f64; 2],
+    pub initial_resolution: f64,
+    pub tile_size: u32,
+    pub max_level: u8,
+    pub native_level: u8,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -75,6 +87,43 @@ fn default_getcapabilities_cache_seconds() -> u64 {
 }
 fn default_getcapabilities_cache_dir() -> PathBuf {
     std::env::temp_dir().join("eumetgrab")
+}
+fn default_tile_grids() -> BTreeMap<String, TileGridConfig> {
+    BTreeMap::from([
+        (
+            "EPSG:900003".into(),
+            TileGridConfig {
+                extent: [-5_440_000.0, -5_440_000.0, 5_440_000.0, 5_440_000.0],
+                origin: [-5_440_000.0, -5_440_000.0],
+                initial_resolution: 21_250.0,
+                tile_size: 512,
+                max_level: 16,
+                native_level: 4,
+            },
+        ),
+        (
+            "EPSG:900004".into(),
+            TileGridConfig {
+                extent: [-5_440_000.0, -5_440_000.0, 5_440_000.0, 5_440_000.0],
+                origin: [-5_440_000.0, -5_440_000.0],
+                initial_resolution: 21_250.0,
+                tile_size: 512,
+                max_level: 16,
+                native_level: 4,
+            },
+        ),
+        (
+            "EPSG:900005".into(),
+            TileGridConfig {
+                extent: [-5_440_000.0, -5_440_000.0, 5_440_000.0, 5_440_000.0],
+                origin: [-5_440_000.0, -5_440_000.0],
+                initial_resolution: 21_250.0,
+                tile_size: 512,
+                max_level: 16,
+                native_level: 4,
+            },
+        ),
+    ])
 }
 fn default_wps_timeout_seconds() -> u64 {
     1800
@@ -165,6 +214,7 @@ impl Default for Config {
                 enable_getcapabilities_cache: default_enable_getcapabilities_cache(),
                 getcapabilities_cache_seconds: default_getcapabilities_cache_seconds(),
                 getcapabilities_cache_dir: default_getcapabilities_cache_dir(),
+                tile_grids: default_tile_grids(),
             },
             wps: default_wps_config(),
             download: default_download_config(),

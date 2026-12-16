@@ -23,4 +23,5 @@ unicode-width = "0.2"
 env_logger = "0.11"
 log = "0.4"
 indicatif = "0.17"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "tiff"] }
 sha2 = "0.10"

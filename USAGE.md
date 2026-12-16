@@ -11,6 +11,7 @@ path, such as `./eumetgrab`.
 - [Download several layers and a time range](#download-several-layers-and-a-time-range)
 - [Continuously download new imagery](#continuously-download-new-imagery)
 - [Download native/full resolution with WPS](#download-nativefull-resolution-with-wps)
+- [WMS tile mosaic](#wms-tile-mosaic)
 - [Useful options](#useful-options)
 
 ## Inspect capabilities
@@ -175,6 +176,40 @@ bar and transfer rate for the result archive.
 Full-resolution results may be large and can take time to prepare. The
 download cache prevents a matching ZIP from being downloaded again unless
 `--force` is used.
+
+## WMS tile mosaic
+
+As an optional alternative to WPS, `--tile-mosaic` requests the image as a
+mosaic of the cached 512×512 WMS tiles used by the EUMETView viewer. It uses
+the configured `geoserver/wms` endpoint with `tiled=true`, not the internal
+GeoWebCache URL. The mode is generic: layers and tile grids are supplied by
+configuration, so additional projections can be added without changing the
+code.
+
+For the FCI GeoColour full disk, use the geostationary projection grid:
+
+```console
+eumetgrab download \
+  --layers mtg_fd:rgb_geocolour \
+  --tile-mosaic \
+  --tile-projection EPSG:900003 \
+  --format png \
+  --start 2026-12-16T16:50 \
+  --end 2026-12-16T16:50 \
+  --output-dir ./tile-mosaics
+```
+
+The configured `native_level` is used by default. `--tile-level` can override
+it for testing or for a different source. Higher levels request smaller map
+units per pixel, but the deepest level is not necessarily native satellite
+resolution: it can substantially oversample the source and create an
+impractically large full-disk image. The default geostationary grid therefore
+uses level 4 as the practical native-resolution starting point; the command
+rejects mosaics larger than 100 million pixels.
+
+Tile mosaics currently support configured PNG, JPEG, and GeoTIFF output. SVG
+is rejected because it cannot be assembled as a raster tile mosaic. The normal
+download cache and `--force` behavior apply.
 
 ## Useful options
 

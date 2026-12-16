@@ -192,6 +192,13 @@ backoff_increment_seconds = 10
 
 After the first failure, retries wait 10 seconds, then 20 seconds, then 30 seconds. Set `max_retries = 0` to disable retries. The hidden `.download_db.metadata` file is stored in the output directory by default; set `metadata_dir` in the configuration file to store it elsewhere.
 
+For an optional WMS tile-mosaic mode, configure a tile grid under
+`[wms.tile_grids."PROJECTION"]`. The default configuration includes the three
+EUMETView geostationary grids (`EPSG:900003`, `EPSG:900004`, and
+`EPSG:900005`). This mode uses the public `geoserver/wms` endpoint with
+`tiled=true`; it does not call the internal GeoWebCache endpoint directly.
+See the [usage guide](USAGE.md#wms-tile-mosaic) for an example.
+
 Use `--config PATH` to select another configuration file.
 
 ## Usage guide

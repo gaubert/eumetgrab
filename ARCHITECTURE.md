@@ -22,6 +22,7 @@ src/
 ├── config.rs  Per-user TOML configuration and platform-specific config paths
 ├── progress.rs Shared byte progress bars for response downloads
 ├── wms.rs     HTTP requests and WMS capabilities parsing
+├── mosaic.rs  Parallel WMS tile fetching and raster mosaic assembly
 ├── wps.rs     Asynchronous native-resolution WPS downloads
 └── table.rs   Human-readable capabilities table formatting
 ```
@@ -77,6 +78,24 @@ backoff_increment_seconds = 10
 ```
 
 `Config` also contains named `bbox_regions`, with approximate `[MINX, MINY, MAXX, MAXY]` WGS84 extents for the 30 EUMETSAT member states. `main.rs` resolves a case-insensitive region name before falling back to parsing a numeric WMS bbox.
+
+Optional tile mosaics use configured projection-specific WMS tile grids:
+
+```toml
+[wms.tile_grids."EPSG:900003"]
+extent = [-5440000.0, -5440000.0, 5440000.0, 5440000.0]
+origin = [-5440000.0, -5440000.0]
+initial_resolution = 21250.0
+tile_size = 512
+max_level = 16
+native_level = 4
+```
+
+The grid is deliberately data-driven. Adding another projection or service
+requires configuration rather than a new code path. `native_level` is the
+default practical level; `max_level` prevents requests beyond the service's
+known tile matrix. The mosaic implementation also has a pixel-count guard to
+avoid accidentally allocating an unbounded full-disk raster.
 
 ### `wms.rs`
 
@@ -151,6 +170,13 @@ Each GetMap request should use the complete ordered layer list, the configured C
 The watch pipeline reuses the same download operation. It compares the latest advertised driving-layer timestamp with the last processed timestamp, waits until shortly before the next expected interval, and uses a shorter retry delay when the service has not published the expected image yet.
 
 WMS GetMap requests include `tiled=true` and use the dedicated `/geoserver/wms` endpoint so compatible requests can be served from EUMETView's tile cache. GetCapabilities continues to use `/geoserver/ows`.
+
+`download --tile-mosaic` takes the same WMS endpoint and assembles the
+configured 512×512 tile grid with parallel requests. It is intentionally
+separate from both the ordinary bounded GetMap path and the asynchronous WPS
+path, making it easy to remove or extend independently. It supports raster
+PNG, JPEG, and GeoTIFF outputs; SVG remains a single vector response and is
+not assembled as a tile mosaic.
 
 ### `wps.rs`
 
