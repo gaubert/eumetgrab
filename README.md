@@ -81,21 +81,30 @@ cargo build --release --target x86_64-unknown-linux-musl
 
 The resulting binary is `target/x86_64-unknown-linux-musl/release/eumetgrab`.
 
-## Current status
+## Configuration and caching
 
-The CLI supports WMS capabilities queries, WMS image downloads, and native-resolution downloads through EUMETView WPS.
+The CLI supports WMS capabilities queries, WMS image downloads, and
+native-resolution downloads through EUMETView WPS.
 
-On the first run, `eumetgrab` creates a per-user configuration file:
+On the first run, `eumetgrab` creates the parent directory and a complete
+default configuration file. The file contains the EUMETView WMS and WPS URLs,
+the WMS version and CRS, the enabled image-format mappings, download retry
+settings, watch-mode timing, and the named bounding-box regions. The default
+locations are:
 
 - Linux: `${XDG_CONFIG_HOME:-~/.config}/eumetgrab/config.toml`
+- macOS: `~/Library/Application Support/eumetgrab/config.toml`
 - Windows: `%APPDATA%\\eumetgrab\\config.toml`
 
-Fill in the WMS endpoints before using the service:
+The generated file already contains the public EUMETView endpoints, so no
+manual URL setup is required for the standard service. A custom file can be
+selected with `--config PATH`; if that path does not exist, it is created with
+the same defaults. The main service and format settings look like this:
 
 ```toml
 [wms]
-get_capabilities_url = "https://example.invalid/wms"
-get_map_url = "https://example.invalid/wms"
+get_capabilities_url = "https://view.eumetsat.int/geoserver/ows"
+get_map_url = "https://view.eumetsat.int/geoserver/wms"
 version = "1.3.0"
 crs = "EPSG:4326"
 
@@ -106,17 +115,64 @@ png = "image/png"
 svg = "image/svg+xml"
 ```
 
-The default public endpoints are `https://view.eumetsat.int/geoserver/ows` for capabilities and `https://view.eumetsat.int/geoserver/wms` for cacheable map requests; a ready-to-copy version is in [`config.example.toml`](config.example.toml).
+The format names on the left are used with `--format`; the MIME types on the
+right are sent in the OGC WMS/WPS request. Add a new mapping under
+`[wms.formats]` before using a new format name. The complete generated example,
+including all region definitions, is also available in
+[`config.example.toml`](config.example.toml).
 
-GetCapabilities responses are cached for 60 seconds by default in `/tmp/eumetgrab` on Linux. Configure this under `[wms]`:
+### GetCapabilities cache
+
+GetCapabilities is the large XML document describing layers, time ranges,
+projections, and formats. To avoid downloading and parsing it for every
+command, eumetgrab stores it locally. The cache filename is derived from the
+capabilities URL and WMS version, so different services get separate cache
+files. A cached response is used only while it is younger than
+`getcapabilities_cache_seconds`; otherwise a fresh response is requested and
+the cache is replaced.
+
+It is enabled for 60 seconds by default. The cache directory defaults to the
+platform temporary directory followed by `eumetgrab` (for example
+`/tmp/eumetgrab` on Linux):
 
 ```toml
+[wms]
 enable_getcapabilities_cache = true
 getcapabilities_cache_seconds = 60
 getcapabilities_cache_dir = "/tmp/eumetgrab"
 ```
 
-Set `enable_getcapabilities_cache = false` to force a fresh capabilities request every time. The cache directory defaults to the platform temporary directory followed by `eumetgrab` when omitted.
+To force a fresh capabilities request every time, disable it:
+
+```toml
+[wms]
+enable_getcapabilities_cache = false
+```
+
+The cache is only an optimization. If it cannot be read or written, the
+service is queried again; it does not affect the downloaded image files.
+
+### Download cache and metadata
+
+Downloaded images and full-resolution ZIP archives are cached in the output
+directory. The hidden file `.download_db.metadata` records the request hash,
+request parameters, output filename, and file size. Before downloading,
+eumetgrab checks that the output file exists, its recorded request is the same,
+and its current size matches the recorded size. Matching files are skipped.
+Use `--force` to bypass this check and download again.
+
+The metadata file is stored in the output directory by default. Its location
+can be changed in the configuration, without a command-line option:
+
+```toml
+[download]
+metadata_dir = "/var/tmp/eumetgrab-metadata"
+```
+
+This metadata cache is separate from the GetCapabilities XML cache. Removing
+`.download_db.metadata` does not remove image files, but eumetgrab will no
+longer be able to verify them as cached downloads until they are registered
+again. Removing the image file itself causes it to be downloaded again.
 
 Download retries are configured separately:
 
