@@ -460,7 +460,7 @@ the number of tiles downloaded, elapsed seconds, and average transfer rate.
 
 Output filenames include a 16-character request hash derived from the ordered layers, timestamp, bounding box, size, format, CRS, and download mode. The hidden `.download_db.metadata` file records those parameters for all present outputs; if a hash collision is detected, the command stops instead of overwriting the existing result. Stale records are cleaned after each download operation.
 
-For a native-resolution product, use `--full-res`. WPS downloads operate on one layer at a time, so exactly one layer must be provided. The WPS service returns a ZIP containing the native-resolution product and an SLD file; `--size` and `--bbox` do not apply in this mode:
+For a native-resolution product, use `--full-res`. WPS downloads operate on one layer at a time, so exactly one layer must be provided. The WPS service returns a ZIP containing the native-resolution product and an SLD file; `--size` and `--bbox` do not apply in this mode. Standalone GeoTIFF files produced by WMS and tile-mosaic downloads are tiled, Deflate-compressed Cloud Optimized GeoTIFFs with internal overviews; the WPS result remains the service-provided ZIP archive:
 
 ```console
 eumetgrab download \

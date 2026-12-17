@@ -1,3 +1,4 @@
+mod cog;
 mod config;
 mod mosaic;
 mod progress;

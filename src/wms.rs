@@ -1,4 +1,4 @@
-use crate::progress;
+use crate::{cog, progress};
 use chrono::{DateTime, Duration, FixedOffset, SecondsFormat};
 use reqwest::blocking::Client;
 use reqwest::header::CONTENT_TYPE;
@@ -206,7 +206,12 @@ pub fn download_map(
         .to_owned();
     let bytes = progress::read_response(response, &format!("Downloading {}", output.display()))?;
     validate_image_response(&bytes, &content_type, format)?;
-    fs::write(output, bytes)?;
+    if matches!(format, "image/geotiff" | "image/tiff") {
+        let image = image::load_from_memory(&bytes)?.to_rgba8();
+        cog::write_rgba(output, image.width(), image.height(), image.as_raw())?;
+    } else {
+        fs::write(output, bytes)?;
+    }
     Ok(())
 }
 

@@ -214,7 +214,9 @@ changed in the tile-grid configuration. Tile-mosaic downloads do not use the
 configured retry count because an invalid mosaic size is a deterministic local
 error.
 
-Tile mosaics currently support configured PNG, JPEG, and GeoTIFF output. SVG
+Tile mosaics currently support configured PNG, JPEG, and GeoTIFF output. GeoTIFF
+outputs from WMS and tile mosaics use the shared COG writer with 256×256 tiles,
+Deflate compression, and internal overviews. SVG
 is rejected because it cannot be assembled as a raster tile mosaic. The normal
 download cache and `--force` behavior apply. During assembly, intermediate
 tiles are stored temporarily in `<output-dir>/temp-imgs/<request-hash>/` so

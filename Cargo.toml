@@ -25,4 +25,6 @@ log = "0.4"
 indicatif = "0.17"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "tiff"] }
 memmap2 = "0.9"
+geotiff-writer = "0.11"
+ndarray = "0.17"
 sha2 = "0.10"

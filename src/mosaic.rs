@@ -1,4 +1,4 @@
-use crate::config::TileGridConfig;
+use crate::{cog, config::TileGridConfig};
 use image::{DynamicImage, ExtendedColorType, ImageEncoder, ImageFormat, RgbaImage};
 use indicatif::{HumanBytes, ProgressBar, ProgressStyle};
 use memmap2::MmapMut;
@@ -217,8 +217,11 @@ pub fn download_mosaic(
 
     match raster {
         Raster::Memory(canvas) => {
-            let image = DynamicImage::ImageRgba8(canvas);
-            let image_format = match format {
+            if matches!(format, "image/geotiff" | "image/tiff") {
+                cog::write_rgba(output, width, height, canvas.as_raw())?;
+            } else {
+                let image = DynamicImage::ImageRgba8(canvas);
+                let image_format = match format {
                 "image/png" => ImageFormat::Png,
                 "image/jpeg" => ImageFormat::Jpeg,
                 "image/geotiff" | "image/tiff" => ImageFormat::Tiff,
@@ -229,33 +232,22 @@ pub fn download_mosaic(
                     .into())
                 }
             };
-            let image = if image_format == ImageFormat::Jpeg {
-                DynamicImage::ImageRgb8(image.to_rgb8())
-            } else {
-                image
-            };
-            image.save_with_format(output, image_format)?;
-        }
-        Raster::Disk { map } => {
-            let output_file = std::fs::File::create(output)?;
-            match format {
-                "image/png" => image::codecs::png::PngEncoder::new(output_file).write_image(
-                    &map,
-                    width,
-                    height,
-                    ExtendedColorType::Rgba8,
-                )?,
-                "image/geotiff" | "image/tiff" => {
-                    image::codecs::tiff::TiffEncoder::new(output_file).write_image(
-                        &map,
-                        width,
-                        height,
-                        ExtendedColorType::Rgba8,
-                    )?;
-                }
-                _ => unreachable!("disk formats validated above"),
+                let image = if image_format == ImageFormat::Jpeg {
+                    DynamicImage::ImageRgb8(image.to_rgb8())
+                } else {
+                    image
+                };
+                image.save_with_format(output, image_format)?;
             }
         }
+        Raster::Disk { map } => match format {
+            "image/png" => image::codecs::png::PngEncoder::new(std::fs::File::create(output)?)
+                .write_image(&map, width, height, ExtendedColorType::Rgba8)?,
+            "image/geotiff" | "image/tiff" => {
+                cog::write_rgba(output, width, height, &map)?;
+            }
+            _ => unreachable!("disk formats validated above"),
+        },
     }
     log::info!(
         "assembled image from {downloaded} tiles in {:.1}s",
