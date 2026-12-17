@@ -61,6 +61,16 @@ pub fn download_mosaic(
     log::info!(
         "reconstructing {width}x{height} image from {columns}x{rows} WMS tiles at level {level} ({resolution:.3} map units/pixel)"
     );
+    let tile_format = if matches!(format, "image/geotiff" | "image/tiff") {
+        "image/png"
+    } else {
+        format
+    };
+    if tile_format != format {
+        log::info!(
+            "requesting intermediate WMS tiles as {tile_format}; final output will be GeoTIFF/COG"
+        );
+    }
 
     let temp_dir = output_dir.join("temp-imgs").join(request_id);
     if temp_dir.exists() {
@@ -122,7 +132,7 @@ pub fn download_mosaic(
         let url = url.to_owned();
         let version = version.to_owned();
         let crs = crs.to_owned();
-        let format = format.to_owned();
+        let format = tile_format.to_owned();
         let time = time.to_owned();
         let layer_parameter = layer_parameter.clone();
         let temp_dir = temp_dir.clone();
