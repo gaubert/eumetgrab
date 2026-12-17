@@ -1,5 +1,6 @@
 use crate::config::TileGridConfig;
 use image::{DynamicImage, ExtendedColorType, ImageEncoder, ImageFormat, RgbaImage};
+use indicatif::{HumanBytes, ProgressBar, ProgressStyle};
 use memmap2::MmapMut;
 use reqwest::blocking::Client;
 use reqwest::header::CONTENT_TYPE;
@@ -90,6 +91,16 @@ pub fn download_mosaic(
     };
     let total = u64::from(columns) * u64::from(rows);
     let mut downloaded = 0_u64;
+    let started = std::time::Instant::now();
+    let progress = ProgressBar::new(total);
+    progress.set_style(
+        ProgressStyle::with_template("tiles [{bar:40.cyan/blue}] {pos}/{len} ({elapsed}) {msg}")
+            .expect("valid tile progress bar template")
+            .progress_chars("##-"),
+    );
+    progress.set_message("0 B/s".to_owned());
+    progress.enable_steady_tick(std::time::Duration::from_millis(100));
+    let mut transferred = 0_u64;
     let (task_sender, task_receiver) = mpsc::channel::<(u32, u32)>();
     let task_receiver = Arc::new(Mutex::new(task_receiver));
     let (result_sender, result_receiver) = mpsc::channel();
@@ -152,7 +163,7 @@ pub fn download_mosaic(
     }
     drop(task_sender);
     for (column, row, result) in result_receiver {
-        let tile_path = result
+        let (tile_path, tile_bytes) = result
             .map_err(|error| format!("failed to download WMS tile {column},{row}: {error}"))?;
         let tile = image::load_from_memory(&fs::read(&tile_path)?)?.to_rgba8();
         fs::remove_file(&tile_path)?;
@@ -178,15 +189,24 @@ pub fn download_mosaic(
             }
         }
         downloaded += 1;
-        if downloaded == 1 || downloaded == total || downloaded % 16 == 0 {
-            log::info!("downloaded WMS tile {downloaded}/{total}");
-        }
+        transferred += tile_bytes;
+        progress.set_position(downloaded);
+        let elapsed = started.elapsed().as_secs_f64().max(0.001);
+        progress.set_message(format!(
+            "{}/s",
+            HumanBytes((transferred as f64 / elapsed) as u64)
+        ));
     }
     for handle in handles {
         handle
             .join()
             .map_err(|_| "WMS tile worker thread panicked")?;
     }
+    let elapsed = started.elapsed().as_secs_f64().max(0.001);
+    let rate = HumanBytes((transferred as f64 / elapsed) as u64);
+    progress.finish_with_message(format!(
+        "{downloaded} tiles downloaded in {elapsed:.1}s ({rate}/s)"
+    ));
 
     match raster {
         Raster::Memory(canvas) => {
@@ -250,7 +270,7 @@ fn fetch_tile(
     tile_size: u32,
     bbox: [f64; 4],
     tile_path: &Path,
-) -> Result<PathBuf, Box<dyn Error + Send + Sync>> {
+) -> Result<(PathBuf, u64), Box<dyn Error + Send + Sync>> {
     let response = client
         .get(url)
         .query(&[
@@ -298,8 +318,9 @@ fn fetch_tile(
         )
         .into());
     }
+    let byte_count = bytes.len() as u64;
     fs::write(tile_path, bytes)?;
-    Ok(tile_path.to_owned())
+    Ok((tile_path.to_owned(), byte_count))
 }
 
 struct TempTileDirectory {

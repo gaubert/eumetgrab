@@ -104,6 +104,10 @@ The command reports the selected time range, expected image count, progress,
 transfer rate, and final number downloaded. Existing matching files are
 reused; use `--force` to download them again.
 
+For `--tile-mosaic`, the progress bar counts completed WMS tiles and shows the
+aggregate transfer rate. The completed mosaic reports the total tile count,
+elapsed time, and average tile transfer rate.
+
 ## Continuously download new imagery
 
 `watch` runs continuously and checks for newly published WMS images. Its
