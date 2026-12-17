@@ -1,5 +1,6 @@
 use crate::config::TileGridConfig;
-use image::{DynamicImage, ImageFormat, RgbaImage};
+use image::{DynamicImage, ExtendedColorType, ImageEncoder, ImageFormat, RgbaImage};
+use memmap2::MmapMut;
 use reqwest::blocking::Client;
 use reqwest::header::CONTENT_TYPE;
 use std::{
@@ -27,6 +28,7 @@ pub fn download_mosaic(
     output_dir: &Path,
     request_id: &str,
     keep_temp_images: bool,
+    storage: &str,
 ) -> Result<(), Box<dyn Error>> {
     if grid.tile_size == 0 {
         return Err("tile grid tile_size must be greater than zero".into());
@@ -69,7 +71,23 @@ pub fn download_mosaic(
         path: temp_dir.clone(),
         keep: keep_temp_images,
     };
-    let mut canvas = RgbaImage::new(width, height);
+    let mut raster = if storage == "disk" {
+        if !matches!(format, "image/png" | "image/geotiff" | "image/tiff") {
+            return Err("disk mosaic storage supports PNG and GeoTIFF output only".into());
+        }
+        let raster_path = temp_dir.join("assembled.rgba");
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&raster_path)?;
+        file.set_len(u64::from(width) * u64::from(height) * 4)?;
+        let map = unsafe { MmapMut::map_mut(&file)? };
+        Raster::Disk { map }
+    } else {
+        Raster::Memory(RgbaImage::new(width, height))
+    };
     let total = u64::from(columns) * u64::from(rows);
     let mut downloaded = 0_u64;
     let (task_sender, task_receiver) = mpsc::channel::<(u32, u32)>();
@@ -139,12 +157,26 @@ pub fn download_mosaic(
         let tile = image::load_from_memory(&fs::read(&tile_path)?)?.to_rgba8();
         fs::remove_file(&tile_path)?;
         let destination_y = (rows - 1 - row) * grid.tile_size;
-        image::imageops::overlay(
-            &mut canvas,
-            &tile,
-            i64::from(column * grid.tile_size),
-            i64::from(destination_y),
-        );
+        match &mut raster {
+            Raster::Memory(canvas) => image::imageops::overlay(
+                canvas,
+                &tile,
+                i64::from(column * grid.tile_size),
+                i64::from(destination_y),
+            ),
+            Raster::Disk { map } => {
+                let row_bytes = usize::try_from(width).unwrap() * 4;
+                let tile_row_bytes = usize::try_from(grid.tile_size).unwrap() * 4;
+                for tile_row in 0..grid.tile_size {
+                    let destination = (usize::try_from(destination_y + tile_row).unwrap()
+                        * row_bytes)
+                        + usize::try_from(column * grid.tile_size).unwrap() * 4;
+                    let source = usize::try_from(tile_row).unwrap() * tile_row_bytes;
+                    map[destination..destination + tile_row_bytes]
+                        .copy_from_slice(&tile.as_raw()[source..source + tile_row_bytes]);
+                }
+            }
+        }
         downloaded += 1;
         if downloaded == 1 || downloaded == total || downloaded % 16 == 0 {
             log::info!("downloaded WMS tile {downloaded}/{total}");
@@ -156,25 +188,55 @@ pub fn download_mosaic(
             .map_err(|_| "WMS tile worker thread panicked")?;
     }
 
-    let image = DynamicImage::ImageRgba8(canvas);
-    let image_format =
-        match format {
-            "image/png" => ImageFormat::Png,
-            "image/jpeg" => ImageFormat::Jpeg,
-            "image/geotiff" | "image/tiff" => ImageFormat::Tiff,
-            other => return Err(format!(
-                "tile mosaics support PNG, JPEG, and GeoTIFF output; configured format is {other}"
-            )
-            .into()),
-        };
-    let image = if image_format == ImageFormat::Jpeg {
-        DynamicImage::ImageRgb8(image.to_rgb8())
-    } else {
-        image
-    };
-    image.save_with_format(output, image_format)?;
+    match raster {
+        Raster::Memory(canvas) => {
+            let image = DynamicImage::ImageRgba8(canvas);
+            let image_format = match format {
+                "image/png" => ImageFormat::Png,
+                "image/jpeg" => ImageFormat::Jpeg,
+                "image/geotiff" | "image/tiff" => ImageFormat::Tiff,
+                other => {
+                    return Err(format!(
+                        "tile mosaics support PNG, JPEG, and GeoTIFF output; configured format is {other}"
+                    )
+                    .into())
+                }
+            };
+            let image = if image_format == ImageFormat::Jpeg {
+                DynamicImage::ImageRgb8(image.to_rgb8())
+            } else {
+                image
+            };
+            image.save_with_format(output, image_format)?;
+        }
+        Raster::Disk { map } => {
+            let output_file = std::fs::File::create(output)?;
+            match format {
+                "image/png" => image::codecs::png::PngEncoder::new(output_file).write_image(
+                    &map,
+                    width,
+                    height,
+                    ExtendedColorType::Rgba8,
+                )?,
+                "image/geotiff" | "image/tiff" => {
+                    image::codecs::tiff::TiffEncoder::new(output_file).write_image(
+                        &map,
+                        width,
+                        height,
+                        ExtendedColorType::Rgba8,
+                    )?;
+                }
+                _ => unreachable!("disk formats validated above"),
+            }
+        }
+    }
     fs::metadata(output)?;
     Ok(())
+}
+
+enum Raster {
+    Memory(RgbaImage),
+    Disk { map: MmapMut },
 }
 
 fn fetch_tile(

@@ -235,6 +235,13 @@ fn download(
     if args.tile_mosaic && args.format == "svg" {
         return Err("--tile-mosaic cannot assemble SVG tiles; use png, jpeg, or geotiff".into());
     }
+    if args.tile_mosaic && !matches!(config.download.mosaic_storage.as_str(), "memory" | "disk") {
+        return Err(format!(
+            "invalid download.mosaic_storage '{}'; use 'memory' or 'disk'",
+            config.download.mosaic_storage
+        )
+        .into());
+    }
     if !args
         .format
         .chars()
@@ -451,6 +458,7 @@ fn download(
                 &args.output_dir,
                 &request_hash,
                 config.download.keep_temp_images,
+                &config.download.mosaic_storage,
             )?;
         } else {
             retry_download(&config.download, &output, || {
@@ -816,6 +824,7 @@ mod tests {
             backoff_increment_seconds: 0,
             metadata_dir: None,
             keep_temp_images: false,
+            mosaic_storage: "memory".into(),
         };
         let mut attempts = 0;
         let result = retry_download(&config, &PathBuf::from("image.png"), || {

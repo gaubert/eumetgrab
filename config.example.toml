@@ -53,6 +53,7 @@ timeout_seconds = 1800
 max_retries = 3
 backoff_increment_seconds = 10
 keep_temp_images = false
+mosaic_storage = "memory"
 # metadata_dir = "/tmp/eumetgrab-download-metadata"
 
 [watch]

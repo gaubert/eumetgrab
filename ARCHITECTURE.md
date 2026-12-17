@@ -99,6 +99,12 @@ default practical level; `max_level` prevents requests beyond the configured
 tile matrix. `max_width` and `max_height` prevent accidentally allocating an
 unbounded full-disk raster.
 
+`download.mosaic_storage` selects the assembly backend. `memory` uses an
+in-memory raster and supports all configured raster output formats. `disk`
+uses a memory-mapped temporary RGBA raster under the request directory and
+supports PNG and GeoTIFF output, keeping the large assembled pixel buffer off
+the process heap.
+
 ### `wms.rs`
 
 Owns communication with the WMS service. It should provide small, testable operations for:

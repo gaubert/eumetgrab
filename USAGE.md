@@ -218,6 +218,10 @@ large tile sets do not require all downloaded tile responses to remain in
 memory. The request directory is removed automatically after success or
 failure; only the final image and metadata remain. To retain the tiles, set
 `keep_temp_images = true` in the `[download]` section of the configuration.
+Set `mosaic_storage = "disk"` there to use a disk-backed raster and reduce
+RAM usage for large mosaics. Disk mode currently supports PNG and GeoTIFF;
+the default `mosaic_storage = "memory"` supports all raster formats supported
+by the tile-mosaic mode.
 
 ## Useful options
 

@@ -69,6 +69,8 @@ pub struct DownloadConfig {
     pub metadata_dir: Option<PathBuf>,
     #[serde(default)]
     pub keep_temp_images: bool,
+    #[serde(default = "default_mosaic_storage")]
+    pub mosaic_storage: String,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -164,7 +166,11 @@ fn default_download_config() -> DownloadConfig {
         backoff_increment_seconds: default_backoff_increment_seconds(),
         metadata_dir: None,
         keep_temp_images: false,
+        mosaic_storage: default_mosaic_storage(),
     }
+}
+fn default_mosaic_storage() -> String {
+    "memory".into()
 }
 fn default_watch_lead_seconds() -> u64 {
     30
