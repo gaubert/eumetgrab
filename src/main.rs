@@ -438,22 +438,20 @@ fn download(
         } else if args.tile_mosaic {
             let grid = tile_grid.expect("tile grid validated above");
             let level = args.tile_level.unwrap_or(grid.native_level);
-            retry_download(&config.download, &output, || {
-                mosaic::download_mosaic(
-                    &config.wms.get_map_url,
-                    &config.wms.version,
-                    &args.tile_projection,
-                    &args.layers,
-                    time,
-                    ogc_format,
-                    grid,
-                    level,
-                    &output,
-                    &args.output_dir,
-                    &request_hash,
-                    config.download.keep_temp_images,
-                )
-            })?;
+            mosaic::download_mosaic(
+                &config.wms.get_map_url,
+                &config.wms.version,
+                &args.tile_projection,
+                &args.layers,
+                time,
+                ogc_format,
+                grid,
+                level,
+                &output,
+                &args.output_dir,
+                &request_hash,
+                config.download.keep_temp_images,
+            )?;
         } else {
             retry_download(&config.download, &output, || {
                 wms::download_map(

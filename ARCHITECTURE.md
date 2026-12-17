@@ -87,15 +87,17 @@ extent = [-5440000.0, -5440000.0, 5440000.0, 5440000.0]
 origin = [-5440000.0, -5440000.0]
 initial_resolution = 21250.0
 tile_size = 512
-max_level = 16
-native_level = 4
+max_level = 5
+native_level = 5
+max_width = 16384
+max_height = 16384
 ```
 
 The grid is deliberately data-driven. Adding another projection or service
 requires configuration rather than a new code path. `native_level` is the
-default practical level; `max_level` prevents requests beyond the service's
-known tile matrix. The mosaic implementation also has a pixel-count guard to
-avoid accidentally allocating an unbounded full-disk raster.
+default practical level; `max_level` prevents requests beyond the configured
+tile matrix. `max_width` and `max_height` prevent accidentally allocating an
+unbounded full-disk raster.
 
 ### `wms.rs`
 

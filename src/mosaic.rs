@@ -48,10 +48,10 @@ pub fn download_mosaic(
     let height = rows
         .checked_mul(grid.tile_size)
         .ok_or("tile mosaic height is too large")?;
-    let pixels = u64::from(width) * u64::from(height);
-    if pixels > 100_000_000 {
+    if width > grid.max_width || height > grid.max_height {
         return Err(format!(
-            "tile mosaic would contain {pixels} pixels; choose a lower --tile-level"
+            "tile mosaic would be {width}x{height}; the configured maximum is {}x{}; choose a lower --tile-level or increase max_width/max_height in the tile-grid configuration",
+            grid.max_width, grid.max_height
         )
         .into());
     }

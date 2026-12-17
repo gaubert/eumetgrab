@@ -14,24 +14,30 @@ extent = [-5440000.0, -5440000.0, 5440000.0, 5440000.0]
 origin = [-5440000.0, -5440000.0]
 initial_resolution = 21250.0
 tile_size = 512
-max_level = 16
-native_level = 4
+max_level = 5
+native_level = 5
+max_width = 16384
+max_height = 16384
 
 [wms.tile_grids."EPSG:900004"]
 extent = [-5440000.0, -5440000.0, 5440000.0, 5440000.0]
 origin = [-5440000.0, -5440000.0]
 initial_resolution = 21250.0
 tile_size = 512
-max_level = 16
-native_level = 4
+max_level = 5
+native_level = 5
+max_width = 16384
+max_height = 16384
 
 [wms.tile_grids."EPSG:900005"]
 extent = [-5440000.0, -5440000.0, 5440000.0, 5440000.0]
 origin = [-5440000.0, -5440000.0]
 initial_resolution = 21250.0
 tile_size = 512
-max_level = 16
-native_level = 4
+max_level = 5
+native_level = 5
+max_width = 16384
+max_height = 16384
 
 [wms.formats]
 jpeg = "image/jpeg"

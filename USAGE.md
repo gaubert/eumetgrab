@@ -203,9 +203,12 @@ The configured `native_level` is used by default. `--tile-level` can override
 it for testing or for a different source. Higher levels request smaller map
 units per pixel, but the deepest level is not necessarily native satellite
 resolution: it can substantially oversample the source and create an
-impractically large full-disk image. The default geostationary grid therefore
-uses level 4 as the practical native-resolution starting point; the command
-rejects mosaics larger than 100 million pixels.
+impractically large full-disk image. The default geostationary grid uses level
+5 and produces a `16384×16384` mosaic. Level 6 and above are rejected by the
+default tile-grid configuration. The maximum width, height, and level can be
+changed in the tile-grid configuration. Tile-mosaic downloads do not use the
+configured retry count because an invalid mosaic size is a deterministic local
+error.
 
 Tile mosaics currently support configured PNG, JPEG, and GeoTIFF output. SVG
 is rejected because it cannot be assembled as a raster tile mosaic. The normal

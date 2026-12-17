@@ -46,6 +46,10 @@ pub struct TileGridConfig {
     pub tile_size: u32,
     pub max_level: u8,
     pub native_level: u8,
+    #[serde(default = "default_tile_max_width")]
+    pub max_width: u32,
+    #[serde(default = "default_tile_max_height")]
+    pub max_height: u32,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -99,8 +103,10 @@ fn default_tile_grids() -> BTreeMap<String, TileGridConfig> {
                 origin: [-5_440_000.0, -5_440_000.0],
                 initial_resolution: 21_250.0,
                 tile_size: 512,
-                max_level: 16,
-                native_level: 4,
+                max_level: 5,
+                native_level: 5,
+                max_width: default_tile_max_width(),
+                max_height: default_tile_max_height(),
             },
         ),
         (
@@ -110,8 +116,10 @@ fn default_tile_grids() -> BTreeMap<String, TileGridConfig> {
                 origin: [-5_440_000.0, -5_440_000.0],
                 initial_resolution: 21_250.0,
                 tile_size: 512,
-                max_level: 16,
-                native_level: 4,
+                max_level: 5,
+                native_level: 5,
+                max_width: default_tile_max_width(),
+                max_height: default_tile_max_height(),
             },
         ),
         (
@@ -121,11 +129,19 @@ fn default_tile_grids() -> BTreeMap<String, TileGridConfig> {
                 origin: [-5_440_000.0, -5_440_000.0],
                 initial_resolution: 21_250.0,
                 tile_size: 512,
-                max_level: 16,
-                native_level: 4,
+                max_level: 5,
+                native_level: 5,
+                max_width: default_tile_max_width(),
+                max_height: default_tile_max_height(),
             },
         ),
     ])
+}
+fn default_tile_max_width() -> u32 {
+    16_384
+}
+fn default_tile_max_height() -> u32 {
+    16_384
 }
 fn default_wps_timeout_seconds() -> u64 {
     1800
