@@ -101,6 +101,7 @@ pub fn download_mosaic(
     progress.set_message("0 B/s".to_owned());
     progress.enable_steady_tick(std::time::Duration::from_millis(100));
     let mut transferred = 0_u64;
+    let mut downloaded_tiles = Vec::with_capacity(total as usize);
     let (task_sender, task_receiver) = mpsc::channel::<(u32, u32)>();
     let task_receiver = Arc::new(Mutex::new(task_receiver));
     let (result_sender, result_receiver) = mpsc::channel();
@@ -165,6 +166,30 @@ pub fn download_mosaic(
     for (column, row, result) in result_receiver {
         let (tile_path, tile_bytes) = result
             .map_err(|error| format!("failed to download WMS tile {column},{row}: {error}"))?;
+        downloaded_tiles.push((column, row, tile_path));
+        downloaded += 1;
+        transferred += tile_bytes;
+        progress.set_position(downloaded);
+        let elapsed = started.elapsed().as_secs_f64().max(0.001);
+        progress.set_message(format!(
+            "{}/s",
+            HumanBytes((transferred as f64 / elapsed) as u64)
+        ));
+    }
+    for handle in handles {
+        handle
+            .join()
+            .map_err(|_| "WMS tile worker thread panicked")?;
+    }
+    let elapsed = started.elapsed().as_secs_f64().max(0.001);
+    let rate = HumanBytes((transferred as f64 / elapsed) as u64);
+    progress.finish_with_message(format!(
+        "{downloaded} tiles downloaded in {elapsed:.1}s ({rate}/s)"
+    ));
+
+    log::info!("assembling {downloaded} downloaded tiles into an image");
+    let assembly_started = std::time::Instant::now();
+    for (column, row, tile_path) in downloaded_tiles {
         let tile = image::load_from_memory(&fs::read(&tile_path)?)?.to_rgba8();
         fs::remove_file(&tile_path)?;
         let destination_y = (rows - 1 - row) * grid.tile_size;
@@ -188,25 +213,7 @@ pub fn download_mosaic(
                 }
             }
         }
-        downloaded += 1;
-        transferred += tile_bytes;
-        progress.set_position(downloaded);
-        let elapsed = started.elapsed().as_secs_f64().max(0.001);
-        progress.set_message(format!(
-            "{}/s",
-            HumanBytes((transferred as f64 / elapsed) as u64)
-        ));
     }
-    for handle in handles {
-        handle
-            .join()
-            .map_err(|_| "WMS tile worker thread panicked")?;
-    }
-    let elapsed = started.elapsed().as_secs_f64().max(0.001);
-    let rate = HumanBytes((transferred as f64 / elapsed) as u64);
-    progress.finish_with_message(format!(
-        "{downloaded} tiles downloaded in {elapsed:.1}s ({rate}/s)"
-    ));
 
     match raster {
         Raster::Memory(canvas) => {
@@ -250,6 +257,10 @@ pub fn download_mosaic(
             }
         }
     }
+    log::info!(
+        "assembled image from {downloaded} tiles in {:.1}s",
+        assembly_started.elapsed().as_secs_f64()
+    );
     fs::metadata(output)?;
     Ok(())
 }
