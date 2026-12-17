@@ -61,11 +61,7 @@ pub fn download_mosaic(
     log::info!(
         "reconstructing {width}x{height} image from {columns}x{rows} WMS tiles at level {level} ({resolution:.3} map units/pixel)"
     );
-    let tile_format = if matches!(format, "image/geotiff" | "image/tiff") {
-        "image/png"
-    } else {
-        format
-    };
+    let tile_format = tile_request_format(format);
     if tile_format != format {
         log::info!(
             "requesting intermediate WMS tiles as {tile_format}; final output will be GeoTIFF/COG"
@@ -272,6 +268,14 @@ enum Raster {
     Disk { map: MmapMut },
 }
 
+fn tile_request_format(output_format: &str) -> &str {
+    if matches!(output_format, "image/geotiff" | "image/tiff") {
+        "image/png"
+    } else {
+        output_format
+    }
+}
+
 fn fetch_tile(
     client: &Client,
     url: &str,
@@ -334,6 +338,23 @@ fn fetch_tile(
     let byte_count = bytes.len() as u64;
     fs::write(tile_path, bytes)?;
     Ok((tile_path.to_owned(), byte_count))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tile_request_format;
+
+    #[test]
+    fn geotiff_mosaics_use_png_source_tiles() {
+        assert_eq!(tile_request_format("image/geotiff"), "image/png");
+        assert_eq!(tile_request_format("image/tiff"), "image/png");
+    }
+
+    #[test]
+    fn other_mosaic_formats_are_requested_unchanged() {
+        assert_eq!(tile_request_format("image/png"), "image/png");
+        assert_eq!(tile_request_format("image/jpeg"), "image/jpeg");
+    }
 }
 
 struct TempTileDirectory {
