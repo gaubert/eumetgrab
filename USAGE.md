@@ -209,7 +209,12 @@ rejects mosaics larger than 100 million pixels.
 
 Tile mosaics currently support configured PNG, JPEG, and GeoTIFF output. SVG
 is rejected because it cannot be assembled as a raster tile mosaic. The normal
-download cache and `--force` behavior apply.
+download cache and `--force` behavior apply. During assembly, intermediate
+tiles are stored temporarily in `<output-dir>/temp-imgs/<request-hash>/` so
+large tile sets do not require all downloaded tile responses to remain in
+memory. The request directory is removed automatically after success or
+failure; only the final image and metadata remain. To retain the tiles, set
+`keep_temp_images = true` in the `[download]` section of the configuration.
 
 ## Useful options
 

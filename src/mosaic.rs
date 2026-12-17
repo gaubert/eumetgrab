@@ -5,7 +5,7 @@ use reqwest::header::CONTENT_TYPE;
 use std::{
     error::Error,
     fs,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, mpsc},
     thread,
 };
@@ -24,6 +24,9 @@ pub fn download_mosaic(
     grid: &TileGridConfig,
     level: u8,
     output: &Path,
+    output_dir: &Path,
+    request_id: &str,
+    keep_temp_images: bool,
 ) -> Result<(), Box<dyn Error>> {
     if grid.tile_size == 0 {
         return Err("tile grid tile_size must be greater than zero".into());
@@ -56,6 +59,16 @@ pub fn download_mosaic(
         "reconstructing {width}x{height} image from {columns}x{rows} WMS tiles at level {level} ({resolution:.3} map units/pixel)"
     );
 
+    let temp_dir = output_dir.join("temp-imgs").join(request_id);
+    if temp_dir.exists() {
+        fs::remove_dir_all(&temp_dir)?;
+    }
+    fs::create_dir_all(&temp_dir)?;
+    log::info!("storing intermediate tiles in {}", temp_dir.display());
+    let _temp_tiles = TempTileDirectory {
+        path: temp_dir.clone(),
+        keep: keep_temp_images,
+    };
     let mut canvas = RgbaImage::new(width, height);
     let total = u64::from(columns) * u64::from(rows);
     let mut downloaded = 0_u64;
@@ -82,6 +95,7 @@ pub fn download_mosaic(
         let format = format.to_owned();
         let time = time.to_owned();
         let layer_parameter = layer_parameter.clone();
+        let temp_dir = temp_dir.clone();
         handles.push(thread::spawn(move || {
             loop {
                 let task = task_receiver
@@ -93,6 +107,7 @@ pub fn download_mosaic(
                 let miny = origin[1] + f64::from(row) * tile_span;
                 let maxx = minx + tile_span;
                 let maxy = miny + tile_span;
+                let tile_path = temp_dir.join(format!("tile-{row:04}-{column:04}.img"));
                 let result = fetch_tile(
                     &client,
                     &url,
@@ -103,6 +118,7 @@ pub fn download_mosaic(
                     &format,
                     tile_size,
                     [minx, miny, maxx, maxy],
+                    &tile_path,
                 );
                 if result_sender.send((column, row, result)).is_err() {
                     break;
@@ -118,8 +134,10 @@ pub fn download_mosaic(
     }
     drop(task_sender);
     for (column, row, result) in result_receiver {
-        let tile = result
+        let tile_path = result
             .map_err(|error| format!("failed to download WMS tile {column},{row}: {error}"))?;
+        let tile = image::load_from_memory(&fs::read(&tile_path)?)?.to_rgba8();
+        fs::remove_file(&tile_path)?;
         let destination_y = (rows - 1 - row) * grid.tile_size;
         image::imageops::overlay(
             &mut canvas,
@@ -169,7 +187,8 @@ fn fetch_tile(
     format: &str,
     tile_size: u32,
     bbox: [f64; 4],
-) -> Result<RgbaImage, Box<dyn Error + Send + Sync>> {
+    tile_path: &Path,
+) -> Result<PathBuf, Box<dyn Error + Send + Sync>> {
     let response = client
         .get(url)
         .query(&[
@@ -217,5 +236,28 @@ fn fetch_tile(
         )
         .into());
     }
-    Ok(tile)
+    fs::write(tile_path, bytes)?;
+    Ok(tile_path.to_owned())
+}
+
+struct TempTileDirectory {
+    path: PathBuf,
+    keep: bool,
+}
+
+impl Drop for TempTileDirectory {
+    fn drop(&mut self) {
+        if self.keep {
+            log::info!("keeping temporary tile directory {}", self.path.display());
+        } else if let Err(error) = fs::remove_dir_all(&self.path) {
+            if self.path.exists() {
+                log::warn!(
+                    "could not remove temporary tile directory {}: {error}",
+                    self.path.display()
+                );
+            }
+        } else {
+            log::info!("removed temporary tile directory {}", self.path.display());
+        }
+    }
 }

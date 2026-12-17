@@ -176,7 +176,9 @@ configured 512×512 tile grid with parallel requests. It is intentionally
 separate from both the ordinary bounded GetMap path and the asynchronous WPS
 path, making it easy to remove or extend independently. It supports raster
 PNG, JPEG, and GeoTIFF outputs; SVG remains a single vector response and is
-not assembled as a tile mosaic.
+not assembled as a tile mosaic. Intermediate tile responses are written under
+`<output-dir>/temp-imgs/<request-hash>/`, consumed during assembly, and removed
+by a cleanup guard on both success and failure.
 
 ### `wps.rs`
 

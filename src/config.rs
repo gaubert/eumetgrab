@@ -63,6 +63,8 @@ pub struct DownloadConfig {
     pub backoff_increment_seconds: u64,
     #[serde(default)]
     pub metadata_dir: Option<PathBuf>,
+    #[serde(default)]
+    pub keep_temp_images: bool,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -145,6 +147,7 @@ fn default_download_config() -> DownloadConfig {
         max_retries: default_max_retries(),
         backoff_increment_seconds: default_backoff_increment_seconds(),
         metadata_dir: None,
+        keep_temp_images: false,
     }
 }
 fn default_watch_lead_seconds() -> u64 {

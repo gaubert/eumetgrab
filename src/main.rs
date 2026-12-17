@@ -449,6 +449,9 @@ fn download(
                     grid,
                     level,
                     &output,
+                    &args.output_dir,
+                    &request_hash,
+                    config.download.keep_temp_images,
                 )
             })?;
         } else {
@@ -814,6 +817,7 @@ mod tests {
             max_retries: 2,
             backoff_increment_seconds: 0,
             metadata_dir: None,
+            keep_temp_images: false,
         };
         let mut attempts = 0;
         let result = retry_download(&config, &PathBuf::from("image.png"), || {

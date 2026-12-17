@@ -187,10 +187,15 @@ Download retries are configured separately:
 [download]
 max_retries = 3
 backoff_increment_seconds = 10
+keep_temp_images = false
 # metadata_dir = "/tmp/eumetgrab-download-metadata"
 ```
 
 After the first failure, retries wait 10 seconds, then 20 seconds, then 30 seconds. Set `max_retries = 0` to disable retries. The hidden `.download_db.metadata` file is stored in the output directory by default; set `metadata_dir` in the configuration file to store it elsewhere.
+
+For tile mosaics, intermediate tiles are deleted after assembly by default. Set
+`keep_temp_images = true` under `[download]` to retain them in
+`<output-dir>/temp-imgs/<request-hash>/` for inspection or troubleshooting.
 
 For an optional WMS tile-mosaic mode, configure a tile grid under
 `[wms.tile_grids."PROJECTION"]`. The default configuration includes the three
