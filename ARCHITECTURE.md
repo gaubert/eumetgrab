@@ -185,7 +185,9 @@ separate from both the ordinary bounded GetMap path and the asynchronous WPS
 path, making it easy to remove or extend independently. It supports raster
 PNG, JPEG, and GeoTIFF outputs. GeoTIFF output uses a shared COG writer with
 256×256 tiles, Deflate compression, and internal overviews. SVG remains a
-single vector response and is not assembled as a tile mosaic. Intermediate
+single vector response and is not assembled as a tile mosaic. Each tile uses
+the configured download retry count and linear backoff before the mosaic is
+failed. Intermediate
 tile responses are written under
 `<output-dir>/temp-imgs/<request-hash>/`, consumed during assembly, and removed
 by a cleanup guard on both success and failure.

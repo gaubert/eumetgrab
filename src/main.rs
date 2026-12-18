@@ -460,6 +460,8 @@ fn download(
                 &request_hash,
                 config.download.keep_temp_images,
                 &config.download.mosaic_storage,
+                config.download.max_retries,
+                config.download.backoff_increment_seconds,
             )?;
         } else {
             retry_download(&config.download, &output, || {

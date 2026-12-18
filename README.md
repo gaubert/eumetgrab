@@ -192,7 +192,7 @@ mosaic_storage = "memory"
 # metadata_dir = "/tmp/eumetgrab-download-metadata"
 ```
 
-After the first failure, retries wait 10 seconds, then 20 seconds, then 30 seconds. Set `max_retries = 0` to disable retries. The hidden `.download_db.metadata` file is stored in the output directory by default; set `metadata_dir` in the configuration file to store it elsewhere.
+After the first failure, retries wait 10 seconds, then 20 seconds, then 30 seconds. The same settings apply independently to each tile in a tile mosaic. Set `max_retries = 0` to disable retries. The hidden `.download_db.metadata` file is stored in the output directory by default; set `metadata_dir` in the configuration file to store it elsewhere.
 
 For tile mosaics, intermediate tiles are deleted after assembly by default. Set
 `keep_temp_images = true` under `[download]` to retain them in

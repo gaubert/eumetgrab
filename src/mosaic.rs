@@ -30,6 +30,8 @@ pub fn download_mosaic(
     request_id: &str,
     keep_temp_images: bool,
     storage: &str,
+    max_retries: u32,
+    backoff_increment_seconds: u64,
 ) -> Result<(), Box<dyn Error>> {
     if grid.tile_size == 0 {
         return Err("tile grid tile_size must be greater than zero".into());
@@ -132,6 +134,8 @@ pub fn download_mosaic(
         let time = time.to_owned();
         let layer_parameter = layer_parameter.clone();
         let temp_dir = temp_dir.clone();
+        let max_retries = max_retries;
+        let backoff_increment_seconds = backoff_increment_seconds;
         handles.push(thread::spawn(move || {
             loop {
                 let task = task_receiver
@@ -144,7 +148,7 @@ pub fn download_mosaic(
                 let maxx = minx + tile_span;
                 let maxy = miny + tile_span;
                 let tile_path = temp_dir.join(format!("tile-{row:04}-{column:04}.img"));
-                let result = fetch_tile(
+                let result = fetch_tile_with_retries(
                     &client,
                     &url,
                     &version,
@@ -155,6 +159,10 @@ pub fn download_mosaic(
                     tile_size,
                     [minx, miny, maxx, maxy],
                     &tile_path,
+                    column,
+                    row,
+                    max_retries,
+                    backoff_increment_seconds,
                 );
                 if result_sender.send((column, row, result)).is_err() {
                     break;
@@ -169,18 +177,27 @@ pub fn download_mosaic(
         }
     }
     drop(task_sender);
+    let mut first_error: Option<String> = None;
     for (column, row, result) in result_receiver {
-        let (tile_path, tile_bytes) = result
-            .map_err(|error| format!("failed to download WMS tile {column},{row}: {error}"))?;
-        downloaded_tiles.push((column, row, tile_path));
-        downloaded += 1;
-        transferred += tile_bytes;
-        progress.set_position(downloaded);
-        let elapsed = started.elapsed().as_secs_f64().max(0.001);
-        progress.set_message(format!(
-            "{}/s",
-            HumanBytes((transferred as f64 / elapsed) as u64)
-        ));
+        match result {
+            Ok((tile_path, tile_bytes)) => {
+                downloaded_tiles.push((column, row, tile_path));
+                downloaded += 1;
+                transferred += tile_bytes;
+                progress.set_position(downloaded);
+                let elapsed = started.elapsed().as_secs_f64().max(0.001);
+                progress.set_message(format!(
+                    "{}/s",
+                    HumanBytes((transferred as f64 / elapsed) as u64)
+                ));
+            }
+            Err(error) => {
+                let message = format!("failed to download WMS tile {column},{row}: {error}");
+                if first_error.is_none() {
+                    first_error = Some(message);
+                }
+            }
+        }
     }
     for handle in handles {
         handle
@@ -192,6 +209,9 @@ pub fn download_mosaic(
     progress.finish_with_message(format!(
         "{downloaded} tiles downloaded in {elapsed:.1}s ({rate}/s)"
     ));
+    if let Some(error) = first_error {
+        return Err(error.into());
+    }
 
     log::info!("assembling {downloaded} downloaded tiles into an image");
     let assembly_started = std::time::Instant::now();
@@ -338,6 +358,47 @@ fn fetch_tile(
     let byte_count = bytes.len() as u64;
     fs::write(tile_path, bytes)?;
     Ok((tile_path.to_owned(), byte_count))
+}
+
+fn fetch_tile_with_retries(
+    client: &Client,
+    url: &str,
+    version: &str,
+    crs: &str,
+    layers: &str,
+    time: &str,
+    format: &str,
+    tile_size: u32,
+    bbox: [f64; 4],
+    tile_path: &Path,
+    column: u32,
+    row: u32,
+    max_retries: u32,
+    backoff_increment_seconds: u64,
+) -> Result<(PathBuf, u64), Box<dyn Error + Send + Sync>> {
+    for attempt in 0..=max_retries {
+        match fetch_tile(
+            client, url, version, crs, layers, time, format, tile_size, bbox, tile_path,
+        ) {
+            Ok(result) => return Ok(result),
+            Err(error) if attempt < max_retries => {
+                let retry_number = attempt + 1;
+                let delay_seconds = backoff_increment_seconds * u64::from(retry_number);
+                log::warn!(
+                    "tile {column},{row} failed (attempt {}/{}) : {error}; retrying in {delay_seconds}s",
+                    attempt + 1,
+                    max_retries + 1,
+                );
+                if delay_seconds > 0 {
+                    thread::sleep(std::time::Duration::from_secs(delay_seconds));
+                }
+            }
+            Err(error) => {
+                return Err(format!("after {} attempt(s): {error}", max_retries + 1).into());
+            }
+        }
+    }
+    unreachable!("tile retry loop always returns")
 }
 
 #[cfg(test)]

@@ -52,6 +52,7 @@ timeout_seconds = 1800
 [download]
 max_retries = 3
 backoff_increment_seconds = 10
+# Applies to ordinary downloads and each individual WMS tile request.
 keep_temp_images = false
 mosaic_storage = "memory"
 # metadata_dir = "/tmp/eumetgrab-download-metadata"
