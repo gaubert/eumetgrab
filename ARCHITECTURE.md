@@ -122,7 +122,7 @@ The HTTP client uses `reqwest` with Rustls so the executable does not depend on 
 
 ### `progress.rs`
 
-Streams HTTP responses in chunks while updating an `indicatif` progress bar. It supports both known response lengths, which show bytes and ETA, and unknown lengths, which use a spinner. WMS responses are collected for validation before being saved; WPS ZIP responses are streamed directly to disk. Tile mosaics use a separate tile-count progress bar and aggregate the downloaded tile bytes to display their transfer rate.
+Streams HTTP responses in chunks while updating an `indicatif` progress bar. It supports both known response lengths, which show bytes and ETA, and unknown lengths, which use a looping bar with downloaded bytes and the current rate. WMS responses are collected for validation before being saved; WPS ZIP responses are streamed directly to disk. Tile mosaics use a separate tile-count progress bar and aggregate the downloaded tile bytes to display their transfer rate.
 
 ### `table.rs`
 

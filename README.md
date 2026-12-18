@@ -452,7 +452,7 @@ retry_seconds = 10
 The watcher downloads every newly available timestamp and uses the download metadata database to avoid duplicates. Stop it with `Ctrl+C`.
 Downloaded images are saved in the directory given by `--output-dir`; the default `eumetview-images/` directory is ignored by Git.
 
-Downloads display a progress bar with transferred bytes and ETA when the server provides a response size. If the size is unknown, the CLI displays an indeterminate spinner instead. The completed transfer reports its average download rate.
+Downloads display a progress bar with transferred bytes and ETA when the server provides a response size. If the size is unknown, the CLI displays a looping progress bar with downloaded bytes and the current transfer rate. The completed transfer reports its average download rate.
 
 Tile mosaics display a separate tile progress bar with the number of completed
 tiles and the aggregate tile transfer rate. On completion, the command reports
