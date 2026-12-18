@@ -85,7 +85,7 @@ fn default_version() -> String {
     "1.3.0".into()
 }
 fn default_crs() -> String {
-    "EPSG:4326".into()
+    "EPSG:900003".into()
 }
 fn default_enable_getcapabilities_cache() -> bool {
     true

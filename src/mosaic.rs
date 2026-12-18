@@ -1,4 +1,4 @@
-use crate::{cog, config::TileGridConfig};
+use crate::{cog, config::TileGridConfig, wms::format_bbox_parameter};
 use image::{DynamicImage, ExtendedColorType, ImageEncoder, ImageFormat, RgbaImage};
 use indicatif::{HumanBytes, ProgressBar, ProgressStyle};
 use memmap2::MmapMut;
@@ -317,10 +317,7 @@ fn fetch_tile(
             ("LAYERS", layers.to_owned()),
             ("STYLES", String::new()),
             ("CRS", crs.to_owned()),
-            (
-                "BBOX",
-                format!("{},{},{},{}", bbox[0], bbox[1], bbox[2], bbox[3]),
-            ),
+            ("BBOX", format_bbox_parameter(version, crs, bbox)),
             ("WIDTH", tile_size.to_string()),
             ("HEIGHT", tile_size.to_string()),
             ("FORMAT", format.to_owned()),

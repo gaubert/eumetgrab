@@ -72,11 +72,14 @@ struct DownloadArgs {
     #[arg(long)]
     end: Option<String>,
     /// Image dimensions, for example 1920x1080.
-    #[arg(long, default_value = "1024x768")]
+    #[arg(long, default_value = "1024x1024")]
     size: String,
     /// WMS bounding box: MINX,MINY,MAXX,MAXY.
-    #[arg(long, default_value = "-180,-90,180,90")]
-    bbox: String,
+    #[arg(long)]
+    bbox: Option<String>,
+    /// CRS/projection for normal WMS requests. Defaults to the configured CRS.
+    #[arg(long = "crs", alias = "projection")]
+    crs: Option<String>,
     /// Output directory for downloaded images.
     #[arg(long, default_value = "./eumetview-images")]
     output_dir: PathBuf,
@@ -211,11 +214,22 @@ fn download(
         return Err("--end requires --start".into());
     }
     let size = parse_size(&args.size)?;
-    let bbox = config
-        .bbox_regions
-        .get(&args.bbox.to_ascii_lowercase())
-        .copied()
-        .map_or_else(|| parse_bbox(&args.bbox), Ok)?;
+    let request_crs = args.crs.as_deref().unwrap_or(&config.wms.crs);
+    let bbox_label = args.bbox.as_deref().unwrap_or("default");
+    let bbox = match args.bbox.as_deref() {
+        Some(value) => config
+            .bbox_regions
+            .get(&value.to_ascii_lowercase())
+            .copied()
+            .map_or_else(|| parse_bbox(value), Ok)?,
+        None if request_crs == "EPSG:900003" => config
+            .wms
+            .tile_grids
+            .get(request_crs)
+            .map(|grid| grid.extent)
+            .ok_or("default GEOS projection has no configured tile-grid extent")?,
+        None => [-180.0, -90.0, 180.0, 90.0],
+    };
     let ogc_format = config.wms.formats.get(&args.format).ok_or_else(|| {
         format!(
             "format '{}' is not configured; add it under [wms.formats] in {}",
@@ -319,8 +333,8 @@ fn download(
         );
     } else {
         info!(
-            "request size: {}x{}; bbox: {}; format: {} ({})",
-            size[0], size[1], args.bbox, args.format, ogc_format
+            "request CRS: {}; size: {}x{}; bbox: {}; format: {} ({})",
+            request_crs, size[0], size[1], bbox_label, args.format, ogc_format
         );
     }
     info!("using configuration: {}", config_path.display());
@@ -371,15 +385,7 @@ fn download(
             )
         };
         let output = args.output_dir.join(filename);
-        let request_key = request_key(
-            &args,
-            &config.wms.crs,
-            ogc_format,
-            driving,
-            time,
-            bbox,
-            size,
-        );
+        let request_key = request_key(&args, request_crs, ogc_format, driving, time, bbox, size);
         let request_hash = short_hash(&request_key);
         let output = add_request_hash(output, &request_hash);
         if let Some(filename) = output.file_name().and_then(|name| name.to_str()) {
@@ -468,7 +474,7 @@ fn download(
                 wms::download_map(
                     &config.wms.get_map_url,
                     &config.wms.version,
-                    &config.wms.crs,
+                    request_crs,
                     &args.layers,
                     bbox,
                     size,

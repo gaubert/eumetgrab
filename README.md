@@ -113,7 +113,7 @@ the same defaults. The main service and format settings look like this:
 get_capabilities_url = "https://view.eumetsat.int/geoserver/ows"
 get_map_url = "https://view.eumetsat.int/geoserver/wms"
 version = "1.3.0"
-crs = "EPSG:4326"
+crs = "EPSG:900003"
 
 [wms.formats]
 jpeg = "image/jpeg"

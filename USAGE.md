@@ -145,6 +145,12 @@ retry_seconds = 10
 Watch mode supports WMS downloads only. It does not accept `--end` or
 `--full-res`; full-resolution products are submitted as individual WPS jobs.
 
+Normal WMS downloads use the configured CRS, which defaults to native GEOS
+(`EPSG:900003`). Override it for one request with `--crs` or its
+`--projection` alias, for example `--crs EPSG:4326`. The bounding box must be
+expressed in the selected CRS. `--tile-projection` is separate and applies only
+to `--tile-mosaic`; it requires a corresponding `[wms.tile_grids]` entry.
+
 ## Download native/full resolution with WPS
 
 Use `--full-res` when a WMS image with a selected `--size` is not sufficient

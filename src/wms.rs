@@ -182,10 +182,7 @@ pub fn download_map(
         ("LAYERS", layers.join(",")),
         ("STYLES", String::new()),
         ("CRS", crs.to_owned()),
-        (
-            "BBOX",
-            format!("{},{},{},{}", bbox[0], bbox[1], bbox[2], bbox[3]),
-        ),
+        ("BBOX", format_bbox_parameter(version, crs, bbox)),
         ("WIDTH", size[0].to_string()),
         ("HEIGHT", size[1].to_string()),
         ("FORMAT", format.to_owned()),
@@ -213,6 +210,16 @@ pub fn download_map(
         fs::write(output, bytes)?;
     }
     Ok(())
+}
+
+/// Formats a CLI-style west,south,east,north bbox for a WMS request.
+/// WMS 1.3.0 uses latitude,longitude axis order for EPSG:4326.
+pub fn format_bbox_parameter(version: &str, crs: &str, bbox: [f64; 4]) -> String {
+    if version == "1.3.0" && crs.eq_ignore_ascii_case("EPSG:4326") {
+        format!("{},{},{},{}", bbox[1], bbox[0], bbox[3], bbox[2])
+    } else {
+        format!("{},{},{},{}", bbox[0], bbox[1], bbox[2], bbox[3])
+    }
 }
 
 fn validate_image_response(
@@ -456,6 +463,22 @@ fn direct_text<'a, 'input>(node: roxmltree::Node<'a, 'input>, tag: &str) -> Opti
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn formats_epsg4326_axis_order_for_wms_130() {
+        assert_eq!(
+            format_bbox_parameter("1.3.0", "EPSG:4326", [-10.0, 35.0, 30.0, 60.0]),
+            "35,-10,60,30"
+        );
+    }
+
+    #[test]
+    fn keeps_normal_axis_order_for_other_crs() {
+        assert_eq!(
+            format_bbox_parameter("1.3.0", "EPSG:3857", [-10.0, 35.0, 30.0, 60.0]),
+            "-10,35,30,60"
+        );
+    }
 
     #[test]
     fn rejects_xml_service_errors() {
